@@ -1,6 +1,11 @@
 import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261050';
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
+import { createWall } from './wall.js?v=1';
+import { createTryOn } from './tryon.js?v=1';
+import { createExt } from './outdoor.js?v=4';
+import { openPainter } from './painter.js?v=1';
+import { openSticker } from './sticker.js?v=1';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
 let paused = true, started = false, muted = localStorage.getItem('fvckgame.mute') === '1', t = 0;
@@ -28,6 +33,7 @@ const closeSay = () => { const d = $('#say'); if (d) d.remove(); };
 
 /* ================= RENDERER Three.js (CDN, versi dipin) ================= */
 const keys = {}; let jx = 0, jy = 0;
+let ext = null, tryOn = null;                         // zona outdoor + coba kaos (outdoor.js, tryon.js)
 let THREE = null;
 for (const u of ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js', 'https://unpkg.com/three@0.160.0/build/three.module.min.js']) {
   try { THREE = await import(u); break; } catch (e) { console.warn('three gagal dimuat dari', u, e); }
@@ -491,7 +497,8 @@ const SPOTS = [
   { id: 'door', x: 0, z: 5.1, lim: 1.5, t: 'PRESS E · KELUAR KE KOTA', go: door },
   { id: 'aksesoris', x: -6.7, z: 1.85, lim: 1.5, t: 'PRESS E · MEJA AKSESORIS', go: () => openCatalog('acc') },
   { id: 'ball', x: 0, z: 0, lim: 1.3, t: 'PRESS E · TENDANG BOLA', go: kick },
-  { id: 'mirror', x: -6, z: -4.7, lim: 1.4, t: 'PRESS E · CERMIN', go: () => say('CERMIN', 'Outfit check. Rules? Dilanggar.', [['PINDAH CERMIN', moveMirror], ['TUTUP']]) }
+  { id: 'mirror', x: -6, z: -4.7, lim: 1.4, t: 'PRESS E · CERMIN', go: () => say('CERMIN', 'Outfit check. Rules? Dilanggar.', [['COBA KAOS', openTryOn], ['PINDAH CERMIN', moveMirror], ['TUTUP']]) },
+  { id: 'outdoor', x: .5, z: -4.95, lim: 1.6, t: 'PRESS E · KE OUTDOOR', go: () => { if (!ext) return toast('Outdoor belum siap'); beep('door'); ext.enter('out', 'store'); } }
 ];
 function cashier() {
   beep('ding');
@@ -553,10 +560,11 @@ function nearest() {
   for (const s of SPOTS) { const sx = s.id === 'ball' ? ball.x : s.x, sz = s.id === 'ball' ? ball.z : s.z; const d = Math.hypot(pl.x - sx, pl.z - sz) / s.lim; if (d < bs) { bs = d; best = s; } }
   return best;
 }
-function interact() { if (paused || $('#say')) return closeSay(); const s = nearest(); if (s) s.go(); }
+function interact() { if (paused || $('#say')) return closeSay(); if (ext && ext.active) return ext.interact(); const s = nearest(); if (s) s.go(); }
 $('#prompt').addEventListener('pointerdown', tapAct);
 
 function update(dt) {
+  if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused }); return; }
   if (!paused) {
     if (keys.arrowleft) cam.yaw -= dt * 2; if (keys.arrowright) cam.yaw += dt * 2;
     const ix = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + jx, iz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - jy;
@@ -582,6 +590,7 @@ function update(dt) {
 /* ---------- kamera + gambar tiap frame ---------- */
 const camPos = THREE ? new THREE.Vector3() : null, camTar = THREE ? new THREE.Vector3() : null; let camInit = false, lastFP = false, frameNo = 0, photoT = 0;
 function updateCamera(dt) {
+  if (tryOn && tryOn.active) { tryOn.update(); return; }
   const act = started, yaw = act ? cam.yaw : t * .15, fpv = fp && act;
   const lim = fpv ? 1.25 : .8, lo = fpv ? -1.25 : -.4; if (act) cam.pitch = Math.max(lo, Math.min(lim, cam.pitch));
   const p = act ? cam.pitch : .08, cp = Math.cos(p), sp = Math.sin(p), sy = Math.sin(yaw), cyw = Math.cos(yaw);
@@ -605,6 +614,7 @@ function updateCamera(dt) {
 }
 function render(dt) {
   if (!renderer) return;
+  if (ext && ext.active) { ext.render(dt); return; }
   const fpv = fp && started;
   PM.g.visible = !fpv; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; animHuman(PM, pl.walk, pl.moving);
   blob.visible = !fpv && Q === 0; blob.position.set(pl.x, .012, pl.z);
@@ -626,6 +636,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.fov = Math.max(62, Math.min(95, 2 * Math.atan(Math.tan(75 * Math.PI / 360) / camera.aspect) * 180 / Math.PI));   // HP portrait: sudut pandang horizontal tetap lebar
   camera.updateProjectionMatrix();
+  if (ext && ext.active) ext.resize();
 }
 function setQ(q) {
   Q = q; resS = 1;
@@ -637,6 +648,19 @@ function setQ(q) {
 }
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
 let lastT = 0, lastR = 0, fAcc = 0, fN = 0;
+
+/* ---------- outdoor + coba kaos (tambahan) ---------- */
+function setPrompt(txt) { const p = $('#prompt'); if (txt) { p.textContent = document.body.classList.contains('is-touch') ? txt.replace('PRESS E', 'TAP') : txt; p.hidden = false; } else p.hidden = true; }
+function setPausedExt(b) { paused = b; if (b) { for (const k in keys) keys[k] = false; jx = jy = 0; } }
+function exitToStore() { ext.leave(); scene.add(PM.g); pl.x = .5; pl.z = -3.7; pl.ry = 0; pl.moving = false; cam.yaw = Math.PI; cam.pitch = .1; resize(); }
+function openTryOn() { if (!tryOn) return toast('Coba kaos belum siap'); if (fp) setFP(false); pl.ry = Math.atan2(-pl.x, -pl.z); tryOn.open(); }
+function initExt() {
+  try {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, .08), new THREE.MeshLambertMaterial({ color: 0x4a5058 })); door.position.set(.5, 1.15, -5.52); scene.add(door);   // pintu baja ke outdoor
+    tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
+  } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
+}
 function frame(ts) {
   requestAnimationFrame(frame);
   if (document.hidden) { lastT = ts; return; }
@@ -655,7 +679,7 @@ function frame(ts) {
   }
 }
 if (renderer) {
-  try { buildWorld(); syncHangers(); syncAcc(); resize(); requestAnimationFrame(frame); } catch (e) { showErr(e); renderer = null; }
+  try { buildWorld(); syncHangers(); syncAcc(); resize(); initExt(); requestAnimationFrame(frame); } catch (e) { showErr(e); renderer = null; }
 }
 
 /* ---------- alur layar ---------- */
