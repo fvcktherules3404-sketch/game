@@ -1,0 +1,55 @@
+// sticker.js - editor stiker (overlay): pilih gambar -> perkecil (hapus EXIF) -> geser/skala/putar di papan kaca -> TEMPEL.
+// openSticker({wall, setPaused, toast, onClose}); wall = createWall('sticker') (papan 1024 x 1536 satuan).
+export const BW = 1024, BH = 1536;
+export function fitSize(iw, ih, max = 512) { const k = Math.min(1, max / Math.max(iw, ih)); return { w: Math.max(1, Math.round(iw * k)), h: Math.max(1, Math.round(ih * k)) }; }
+// Kotak kiri-atas dari pusat + ukuran; harus berada di dalam papan (aturan Worker), rotasi dibatasi -180..180
+export function boxOf(s, BW_ = BW, BH_ = BH) {
+  const w = Math.min(s.w, BW_), h = Math.min(s.h, BH_);
+  return { x: Math.max(0, Math.min(BW_ - w, s.cx - w / 2)), y: Math.max(0, Math.min(BH_ - h, s.cy - h / 2)), w: Math.round(w), h: Math.round(h), rot: Math.round(((s.rot + 180) % 360 + 360) % 360 - 180) };
+}
+export function openSticker(o) {
+  if (!o || !o.wall) { if (o && o.toast) o.toast('Papan stiker belum siap'); return; }
+  const wall = o.wall, ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:70;background:#111;color:#fff;font:13px system-ui;touch-action:none';
+  ov.innerHTML = '<canvas style="position:absolute;inset:0 0 96px 0;width:100%;height:calc(100% - 96px);touch-action:none"></canvas><div style="position:absolute;top:6px;left:6px;background:#000a;padding:4px 8px;border-radius:6px"></div><div style="position:absolute;left:0;right:0;bottom:0;height:96px;background:#1c1c1c;padding:6px;box-sizing:border-box;overflow-x:auto;white-space:nowrap"></div><input type="file" accept="image/*" style="display:none">';
+  document.body.append(ov);
+  const [v, msg, bar, file] = ov.children, cx = v.getContext('2d'); let alive = true, S = null, view = { s: 1, ox: 0, oy: 0 };
+  if (o.setPaused) o.setPaused(true);
+  const say = t => msg.textContent = t;
+  function close() { alive = false; ov.remove(); if (o.setPaused) o.setPaused(false); if (o.onClose) o.onClose(); }
+  function layout() { const d = devicePixelRatio || 1, w = v.clientWidth, h = v.clientHeight; if (v.width !== w * d) { v.width = w * d; v.height = h * d; } const s = Math.min(w / BW, h / BH) * .95; view = { s, ox: (w - BW * s) / 2, oy: (h - BH * s) / 2, d }; }
+  function render() {
+    if (!alive) return; layout(); const { s, ox, oy, d } = view; cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = '#1a1a1a'; cx.fillRect(0, 0, v.width, v.height);
+    cx.save(); cx.translate(ox, oy); cx.scale(s, s); cx.fillStyle = '#bfe0ea'; cx.fillRect(0, 0, BW, BH); wall.drawInto(cx, 0, 0, BW, BH, BW, BH);
+    if (S) { cx.translate(S.cx, S.cy); cx.rotate(S.rot * Math.PI / 180); cx.globalAlpha = .95; cx.drawImage(S.img, -S.w / 2, -S.h / 2, S.w, S.h); cx.globalAlpha = 1; cx.strokeStyle = '#fff'; cx.lineWidth = 3 / s; cx.setLineDash([10 / s, 6 / s]); cx.strokeRect(-S.w / 2, -S.h / 2, S.w, S.h); }
+    cx.restore(); requestAnimationFrame(render);
+  }
+  const toB = (px, py) => [(px - view.ox) / view.s, (py - view.oy) / view.s];
+  const P = new Map(); let g = null;
+  v.addEventListener('pointerdown', e => { v.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.offsetX, e.offsetY]); if (P.size === 2 && S) { const [a, b] = [...P.values()]; g = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), w: S.w, h: S.h, rot: S.rot }; } });
+  v.addEventListener('pointermove', e => {
+    const o2 = P.get(e.pointerId); if (!o2 || !S) return; P.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (P.size === 2 && g) { const [a, b] = [...P.values()], k = Math.hypot(a[0] - b[0], a[1] - b[1]) / g.d; S.w = Math.max(16, Math.min(BW, g.w * k)); S.h = Math.max(16, Math.min(BH, g.h * k)); S.rot = g.rot + (Math.atan2(b[1] - a[1], b[0] - a[0]) - g.a) * 180 / Math.PI; return; }
+    if (P.size === 1) { S.cx += (e.offsetX - o2[0]) / view.s; S.cy += (e.offsetY - o2[1]) / view.s; }
+  });
+  const up = e => { P.delete(e.pointerId); g = null; }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  file.onchange = () => {
+    const f = file.files && file.files[0]; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const z = fitSize(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas'); c.width = z.w; c.height = z.h; c.getContext('2d').drawImage(im, 0, 0, z.w, z.h);   // gambar ulang = EXIF terhapus
+      URL.revokeObjectURL(url); S = { img: c, cx: BW / 2, cy: BH / 2, w: z.w * .5, h: z.h * .5, rot: 0 }; say('Geser = pindah · dua jari = ukuran + putar'); ui(); };
+    im.onerror = () => say('Gambar tidak bisa dibaca.'); im.src = url;
+  };
+  async function enc() { for (const [t, q] of [['image/webp', .85], ['image/webp', .6], ['image/png']]) { const b = await new Promise(r => S.img.toBlob(r, t, q)); if (b && b.type === t && b.size <= 350000) return b; } throw new Error('Gambar terlalu besar'); }
+  async function paste() {
+    if (!S) return say('Pilih gambar dulu.');
+    try { say('Mengirim…'); const b = await enc(); await wall.submit('sticker', boxOf(S), b); await wall.sync(); say('Tertempel ✔'); setTimeout(close, 700); }
+    catch (e) { say(e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : '')); }
+  }
+  function ui() {
+    bar.innerHTML = ''; const add = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'background:#333;color:#fff;border:1px solid #555;border-radius:8px;padding:10px 12px;margin:2px'; b.onclick = f; bar.append(b); };
+    add('Pilih gambar', () => file.click());
+    if (S) { add('＋', () => { S.w *= 1.15; S.h *= 1.15; }); add('－', () => { S.w /= 1.15; S.h /= 1.15; }); add('⟲', () => S.rot -= 15); add('⟳', () => S.rot += 15); add('TEMPEL', paste); }
+    add('TUTUP', close);
+  }
+  say('Pilih gambar stiker (PNG/JPG/WEBP).'); ui(); render();
+}
