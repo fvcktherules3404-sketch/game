@@ -234,3 +234,6 @@ html.snap-open,html.snap-open body{touch-action:auto}          /* longgarkan tou
 
 /* mode tertanam di kota: tautan keluar disembunyikan */
 body.embed #intro .link{display:none!important}
+
+/* coba kaos: joystick, tombol E, dan prompt disembunyikan agar tidak menimpa tombol LEPAS / BELI INI / TUTUP */
+body.tryon #joy, body.tryon #bAct, body.tryon #prompt { display: none !important; }

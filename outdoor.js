@@ -17,7 +17,7 @@ export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
 export const WORLD = { L: PX(158), R: PX(1770), N: PZ(213), S: PZ(1349) };                           // tembok keliling (sisi dalam)
 export const STORE = { x0: PX(525), x1: PX(1240), z0: PZ(680), z1: PZ(1349), h: 4.4 };               // bangunan toko (tampak luar)
 export const COFFEE = { xR: PX(497), zStep: PZ(428), xCol: PX(315), zColB: PZ(628) };               // dinding area kopi
-export const HOUSE = { x0: 12.8, x1: 19.5, z0: -2.2, z1: 4.8, h: 5, doorZ: 1.3 };                   // rumah poster (tidak ada di denah; ditaruh di halaman timur)
+export const HOUSE = { x0: WORLD.R - 6.7, x1: WORLD.R, z0: -2.2, z1: 4.8, h: 5, doorZ: 1.3 };                   // rumah poster (tidak ada di denah; ditaruh di halaman timur)
 export const F = { x0: WORLD.L + .25, x1: STORE.x0 - .25, z0: COFFEE.zColB + .1, z1: WORLD.S - .25,   // lapangan (bola dikurung di sini)
   cx: PX(341), half: 1.7, mouthS: PZ(1258), backS: PZ(1335), mouthN: PZ(730), backN: PZ(648), pen: PZ(1258) - 4.2 };   // gawang selatan = penalti
 // ---- TEMBOK YANG BISA DILUKIS (semua tembok luar kecuali lapangan, rumah poster, kafe). id = id dinding di Worker (huruf kecil saja).
@@ -151,27 +151,31 @@ export function createExt(c) {
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
     for (let n = 0; n < 700; n++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${rnd() * .05})`; g.fillRect(rnd() * W2, rnd() * H2, 3, 3); }
     const dx = (STORE.x1 - DOOR_X) * PPM; g.fillStyle = '#17171a'; g.fillRect(dx - 100, H2 - 280, 200, 280);                                    // ceruk pintu baja (sumbu = DOOR_X)
-    g.fillStyle = '#111'; g.fillRect(dx - 150, 34, 300, 70); txt(g, 'ENTER THE STORE', dx, 70, 40, '#e8ff3a'); g.fillStyle = '#fff3c4'; g.fillRect(dx - 12, H2 - 330, 24, 10);
+    g.fillStyle = '#fff3c4'; g.fillRect(dx - 12, H2 - 330, 24, 10);
     [250, 1300].forEach(x => { g.fillStyle = '#9a9a9a'; g.fillRect(x, 0, 14, H2); g.fillStyle = '#7a7a7a'; g.fillRect(x - 4, 150, 22, 6); g.fillRect(x - 4, 300, 22, 6); });   // pipa air
     g.fillStyle = '#c8c4bc'; g.fillRect(470, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(480, 130 + i * 13, 130, 6); g.fillStyle = '#c8c4bc'; g.fillRect(1000, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(1010, 130 + i * 13, 130, 6); });
   const eastFace = tex(Math.round(SD * PPM), Math.round(STORE.h * PPM), (g, W2, H2) => {                         // dilihat dari timur: kiri gambar = selatan
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
     g.fillStyle = '#111114'; g.fillRect(0, 0, W2, 120); g.fillStyle = '#e8ff3a'; g.fillRect(0, 120, W2, 5); txt(g, 'FVCKTHERULES', W2 / 2, 56, 84, '#e8ff3a');
-    glassPane(g, 130, 170, 520, 230, true); glassPane(g, 860, 170, 520, 230, true); g.fillStyle = '#c8c4bc'; g.fillRect(690, 200, 130, 80); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 5; i++) g.fillRect(698, 208 + i * 13, 114, 6);
+    g.fillStyle = '#c8c4bc'; g.fillRect(690, 200, 130, 80); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 5; i++) g.fillRect(698, 208 + i * 13, 114, 6);
     g.fillStyle = '#34343a'; g.fillRect(0, H2 - 36, W2, 36); });
   const westFace = tex(Math.round(SD * PPM), Math.round(STORE.h * PPM), (g, W2, H2) => {                          // dilihat dari barat: kiri gambar = utara. Dinding pantul lapangan
     for (let r = 0; r < 15; r++) for (let x = -60; x < W2 + 60; x += 60) { g.fillStyle = `hsl(${10 + rnd() * 8},${40 + rnd() * 12}%,${40 + rnd() * 10}%)`; g.fillRect(x + (r % 2) * 30 + 2, r * 30 + 2, 56, 26); }
-    g.fillStyle = 'rgba(20,20,22,.35)'; g.fillRect(0, 60, W2, 190); txt(g, 'FVCK PITCH', W2 / 2, 150, 150, '#f4f4ee'); g.fillStyle = '#17171a'; g.fillRect(0, H2 - 110, W2, 110); g.fillStyle = '#e8ff3a'; g.fillRect(0, H2 - 116, W2, 6);
+    g.fillStyle = '#17171a'; g.fillRect(0, H2 - 110, W2, 110); g.fillStyle = '#e8ff3a'; g.fillRect(0, H2 - 116, W2, 6);
     for (let i = 0; i < 25; i++) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(i * 60, H2 - 110, 3, 110); } });
   block(STORE.x0, STORE.z0, STORE.x1, STORE.z1, STORE.h, [basic({ map: eastFace }), basic({ map: westFace }), roofM, roofM, plasterM, basic({ map: northFace })], [0, 1, 5]);
   // pintu geser baja di dinding utara toko (membuka otomatis saat didekati / saat jalan keluar-masuk)
-  const doorMat = mat(0x4a5058), dL = new T.Mesh(new T.BoxGeometry(.9, 2.8, .12), doorMat), dR = new T.Mesh(new T.BoxGeometry(.9, 2.8, .12), doorMat);
-  dL.position.set(DOOR_X - .45, 1.4, DZ - .07); dR.position.set(DOOR_X + .45, 1.4, DZ - .07); outG.add(dL); outG.add(dR); box(2.4, .25, .5, 0x111111, DOOR_X, 3.0, DZ - .25);
-  // ---------- AREA KOPI (kiri atas, berdinding 2,8 m; pintu masuk di dinding x=315, Z -12,5..-9,9) ----------
-  const CH = 2.8, GATE0 = -12.5, GATE1 = -9.9, cxw = COFFEE.xCol;
-  wall(COFFEE.xR - .125, W.N, COFFEE.xR + .125, COFFEE.zStep, CH); wall(cxw, COFFEE.zStep - .125, COFFEE.xR + .125, COFFEE.zStep + .125, CH);
-  wall(cxw - .125, COFFEE.zStep, cxw + .125, GATE0, CH); wall(cxw - .125, GATE1, cxw + .125, COFFEE.zColB, CH); wall(W.L, COFFEE.zColB - .125, cxw + .125, COFFEE.zColB + .125, CH);
-  box(.4, .5, GATE1 - GATE0 + .3, 0x2a2a2e, cxw, CH - .25, (GATE0 + GATE1) / 2); sign('KOPI', 1.8, .5, cxw + .21, CH - .25, (GATE0 + GATE1) / 2, '#f2e9c9', '#4a2c1c', outG, Math.PI / 2); sign('KOPI', 1.8, .5, cxw - .21, CH - .25, (GATE0 + GATE1) / 2, '#f2e9c9', '#4a2c1c', outG, -Math.PI / 2);
+  // pintu toko tampak luar: dibuat seperti pintu asli di fasad toko (kusen logam, dua daun berkaca, palang tengah, gagang tegak); kedua daun menggeser buka otomatis
+  const metalC = 0x2b2b2e, leaf = sx => {
+    const g = new T.Group(); box(.9, 2.7, .1, 0x30343a, 0, 0, 0, g); box(.9, .28, .13, 0x1a1a1c, 0, -1.2, -.01, g);                                  // daun baja + pelat kaki
+    const gl = box(.62, 1.6, .02, 0xa9c4e0, 0, .25, -.06, g); gl.material.transparent = true; gl.material.opacity = .45; gl.material.depthWrite = false;      // kaca
+    [[0, 1.08], [0, -.58]].forEach(([x, y]) => box(.7, .05, .06, metalC, x, y, -.07, g)); box(.05, 1.64, .06, metalC, -.33, .25, -.07, g); box(.05, 1.64, .06, metalC, .33, .25, -.07, g);   // bingkai kaca
+    cyl(.016, .016, .75, 0xc9ccd0, -sx * .36, -.05, -.12, g, 8);                                                                                  // gagang tegak di sisi tengah
+    g.position.set(DOOR_X + sx * .45, 1.4, DZ - .07); outG.add(g); return g; };
+  const dL = leaf(-1), dR = leaf(1);
+  box(.12, 2.9, .22, metalC, DOOR_X - 1.0, 1.45, DZ - .11); box(.12, 2.9, .22, metalC, DOOR_X + 1.0, 1.45, DZ - .11);                                // kusen kiri-kanan
+  box(2.4, .25, .5, 0x111111, DOOR_X, 3.0, DZ - .25); box(2.12, .05, .5, 0x8a8d92, DOOR_X, .025, DZ - .25);                                         // kusen atas + ambang pintu
+  // ---------- AREA KOPI (kiri atas): TANPA tembok pembatas; area dibatasi lantai paving saja ----------
   { const cx = (PX(185) + PX(297)) / 2, cz = (PZ(235) + PZ(305)) / 2, g = new T.Group();                       // gerobak kopi 2,5 x 1,6 m
     box(2.5, .8, 1.5, 0x2f6b66, 0, .7, 0, g); box(2.62, .08, 1.62, 0xcaa77a, 0, 1.14, 0, g); [-1.05, 1.05].forEach(x => { const w = cyl(.3, .3, .1, 0x222222, x, .3, .78, g, 14); w.rotation.x = Math.PI / 2; const w2 = cyl(.3, .3, .1, 0x222222, x, .3, -.78, g, 14); w2.rotation.x = Math.PI / 2; });
     [[-1.2, .65], [1.2, .65], [-1.2, -.65], [1.2, -.65]].forEach(([x, z]) => cyl(.04, .04, 1.3, 0x3a3a3a, x, 1.8, z, g, 6)); const aw = box(2.8, .08, 1.9, 0xc9302c, 0, 2.5, 0, g); aw.rotation.x = .12;
@@ -189,8 +193,6 @@ export function createExt(c) {
     [-1, 1].forEach(s => { box(.1, h, .1, 0xffffff, F.cx + s * F.half, h / 2, mouthZ); box(.08, h, .08, 0xdddddd, F.cx + s * F.half, h / 2, backZ); box(.06, .06, dd, 0xdddddd, F.cx + s * F.half, h, mz); ghost(box(.04, h, dd, 0xdddddd, F.cx + s * F.half, h / 2, mz)); });
     box(F.half * 2 + .1, .1, .1, 0xffffff, F.cx, h, mouthZ); ghost(box(F.half * 2, h, .04, 0xdddddd, F.cx, h / 2, backZ)); ghost(box(F.half * 2, .04, dd, 0xdddddd, F.cx, h, mz)); };
   goal(F.mouthS, F.backS); goal(F.mouthN, F.backN);
-  box(.25, 3.4, .25, 0x1f4a2a, COFFEE.xCol, 1.7, COFFEE.zColB); box(.25, 3.4, .25, 0x1f4a2a, STORE.x0 - .15, 1.7, COFFEE.zColB); box(STORE.x0 - COFFEE.xCol + .3, .6, .2, 0x111111, (COFFEE.xCol + STORE.x0) / 2, 3.2, COFFEE.zColB);
-  sign('FVCK PITCH', 3.6, .5, (COFFEE.xCol + STORE.x0) / 2, 3.2, COFFEE.zColB - .12, '#e8ff3a', '#111', outG, Math.PI); solidBox(COFFEE.xCol - .125, COFFEE.zColB - .125, COFFEE.xCol + .125, COFFEE.zColB + .125);
   const keeper = new T.Group(); box(.5, 1.0, .3, 0x1f4fd8, 0, 1.0, 0, keeper); box(.34, .34, .3, 0xe8c9a0, 0, 1.75, 0, keeper); box(.22, .22, .22, 0x111111, 0, 1.0, -.45, keeper); box(.22, .22, .22, 0x111111, 0, 1.0, .45, keeper); box(.4, .8, .26, 0x1f4fd8, 0, .4, 0, keeper);
   keeper.rotation.y = Math.PI / 2; keeper.position.set(F.cx, 0, F.mouthS + .35); outG.add(keeper);                    // lengan menghadap sisi (sumbu x)
   const ballM = new T.Mesh(new T.SphereGeometry(.18, 16, 12), mat(0xff6a1a)); outG.add(ballM);

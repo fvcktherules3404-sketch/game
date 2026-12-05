@@ -2,8 +2,8 @@ import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, 
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=1';
-import { createTryOn } from './tryon.js?v=2';
-import { createExt } from './outdoor.js?v=6';
+import { createTryOn } from './tryon.js?v=3';
+import { createExt } from './outdoor.js?v=7';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=1';
 const $ = s => document.querySelector(s);
@@ -676,8 +676,16 @@ function openTryOn() { if (!tryOn) return toast('Coba kaos belum siap'); if (fp)
 function initExt() {
   try {
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.3), new THREE.MeshBasicMaterial({ color: 0xeaf3ff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); glow.position.set(.5, 1.15, -5.57); scene.add(glow);   // cahaya siang di balik pintu
-    const dg = new THREE.BoxGeometry(1.5, 2.3, .08); dg.translate(0, -1.15, 0);                                                                            // titik putar di tepi atas: pintu menggulung naik saat dibuka
-    doorM = new THREE.Mesh(dg, new THREE.MeshLambertMaterial({ color: 0x4a5058 })); doorM.position.set(.5, 2.3, -5.52); scene.add(doorM);   // pintu baja ke outdoor
+    // pintu ke outdoor: sama seperti pintu fasad (dua daun berkaca, kusen logam, palang tengah, gagang tegak); titik putar di tepi atas, menggulung naik saat dibuka
+    const mS = new THREE.MeshLambertMaterial({ color: 0x30343a }), mF = new THREE.MeshLambertMaterial({ color: 0x2b2b2e }), mH = new THREE.MeshLambertMaterial({ color: 0xc9ccd0 }), mG = new THREE.MeshLambertMaterial({ color: 0xa9c4e0, transparent: true, opacity: .4, depthWrite: false });
+    doorM = new THREE.Group(); doorM.position.set(.5, 2.3, -5.52);
+    const dpart = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y - 2.3, z); doorM.add(o); return o; };
+    [-1, 1].forEach(sx => { const cx = sx * .375;
+      dpart(new THREE.BoxGeometry(.72, 2.3, .06), mS, cx, 1.15, 0); dpart(new THREE.BoxGeometry(.56, 1.5, .02), mG, cx, 1.3, .035);
+      dpart(new THREE.BoxGeometry(.6, .04, .05), mF, cx, 2.07, .045); dpart(new THREE.BoxGeometry(.6, .04, .05), mF, cx, .53, .045);
+      dpart(new THREE.CylinderGeometry(.014, .014, .7, 8), mH, sx * .1, 1.05, .075); });
+    dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); scene.add(doorM);
+    [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); scene.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); scene.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
     ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
