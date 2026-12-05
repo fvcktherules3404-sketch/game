@@ -2,8 +2,8 @@ import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, 
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=1';
-import { createTryOn } from './tryon.js?v=1';
-import { createExt } from './outdoor.js?v=4';
+import { createTryOn } from './tryon.js?v=2';
+import { createExt } from './outdoor.js?v=5';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=1';
 const $ = s => document.querySelector(s);
@@ -33,7 +33,7 @@ const closeSay = () => { const d = $('#say'); if (d) d.remove(); };
 
 /* ================= RENDERER Three.js (CDN, versi dipin) ================= */
 const keys = {}; let jx = 0, jy = 0;
-let ext = null, tryOn = null;                         // zona outdoor + coba kaos (outdoor.js, tryon.js)
+let ext = null, tryOn = null, autoW = null, doorM = null;                         // zona outdoor + coba kaos (outdoor.js, tryon.js)
 let THREE = null;
 for (const u of ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js', 'https://unpkg.com/three@0.160.0/build/three.module.min.js']) {
   try { THREE = await import(u); break; } catch (e) { console.warn('three gagal dimuat dari', u, e); }
@@ -498,7 +498,7 @@ const SPOTS = [
   { id: 'aksesoris', x: -6.7, z: 1.85, lim: 1.5, t: 'PRESS E · MEJA AKSESORIS', go: () => openCatalog('acc') },
   { id: 'ball', x: 0, z: 0, lim: 1.3, t: 'PRESS E · TENDANG BOLA', go: kick },
   { id: 'mirror', x: -6, z: -4.7, lim: 1.4, t: 'PRESS E · CERMIN', go: () => say('CERMIN', 'Outfit check. Rules? Dilanggar.', [['COBA KAOS', openTryOn], ['PINDAH CERMIN', moveMirror], ['TUTUP']]) },
-  { id: 'outdoor', x: .5, z: -4.95, lim: 1.6, t: 'PRESS E · KE OUTDOOR', go: () => { if (!ext) return toast('Outdoor belum siap'); beep('door'); ext.enter('out', 'store'); } }
+  { id: 'outdoor', x: .5, z: -4.95, lim: 1.6, t: 'PRESS E · KE OUTDOOR', go: () => { if (!ext) return toast('Outdoor belum siap'); startDoorWalk(); } }
 ];
 function cashier() {
   beep('ding');
@@ -560,11 +560,12 @@ function nearest() {
   for (const s of SPOTS) { const sx = s.id === 'ball' ? ball.x : s.x, sz = s.id === 'ball' ? ball.z : s.z; const d = Math.hypot(pl.x - sx, pl.z - sz) / s.lim; if (d < bs) { bs = d; best = s; } }
   return best;
 }
-function interact() { if (paused || $('#say')) return closeSay(); if (ext && ext.active) return ext.interact(); const s = nearest(); if (s) s.go(); }
+function interact() { if (autoW) return; if (paused || $('#say')) return closeSay(); if (ext && ext.active) return ext.interact(); const s = nearest(); if (s) s.go(); }
 $('#prompt').addEventListener('pointerdown', tapAct);
 
 function update(dt) {
   if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused }); return; }
+  if (storeAuto(dt)) return;
   if (!paused) {
     if (keys.arrowleft) cam.yaw -= dt * 2; if (keys.arrowright) cam.yaw += dt * 2;
     const ix = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + jx, iz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - jy;
@@ -628,6 +629,7 @@ function render(dt) {
   if (Q > 0 && (frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;      // bayangan diperbarui tiap 2 frame
   renderer.clear(); renderer.render(scene, camera);
   if (fpv) { renderer.clearDepth(); renderer.render(HS, camera); }
+  if (ext) ext.afterRender();                 // ambil potret frame untuk cross-dissolve (bila ada peralihan menunggu)
 }
 function resize() {
   if (!renderer) return;
@@ -652,12 +654,31 @@ let lastT = 0, lastR = 0, fAcc = 0, fN = 0;
 /* ---------- outdoor + coba kaos (tambahan) ---------- */
 function setPrompt(txt) { const p = $('#prompt'); if (txt) { p.textContent = document.body.classList.contains('is-touch') ? txt.replace('PRESS E', 'TAP') : txt; p.hidden = false; } else p.hidden = true; }
 function setPausedExt(b) { paused = b; if (b) { for (const k in keys) keys[k] = false; jx = jy = 0; } }
-function exitToStore() { ext.leave(); scene.add(PM.g); pl.x = .5; pl.z = -3.7; pl.ry = 0; pl.moving = false; cam.yaw = Math.PI; cam.pitch = .1; resize(); }
-function openTryOn() { if (!tryOn) return toast('Coba kaos belum siap'); if (fp) setFP(false); pl.ry = Math.atan2(-pl.x, -pl.z); tryOn.open(); }
+function exitToStore() {                       // dipanggil ext tepat saat cross-dissolve berganti adegan
+  ext.leave(); scene.add(PM.g); pl.x = .5; pl.z = -5.1; pl.ry = 0; pl.moving = true; cam.yaw = Math.PI; cam.pitch = .1; camInit = false; resize();
+  autoW = { t: 0, T: .55, dir: 1 }; if (doorM) doorM.scale.y = .03;     // pemain melangkah masuk dari pintu yang masih terbuka, pintu menutup di belakangnya
+}
+/* jalan otomatis lewat pintu toko: pintu naik, pemain melangkah keluar, lalu cross-dissolve ke outdoor (tanpa layar hitam) */
+function startDoorWalk() {
+  if (autoW || !ext) return; beep('door'); closeSay(); setPrompt(null);
+  autoW = { t: 0, T: Math.max(.3, Math.min(.9, (pl.z + 5.8) / 2.5)), dir: -1, fired: false };      // lama jalan menyesuaikan jarak ke pintu
+}
+function storeAuto(dt) {
+  if (doorM) doorM.scale.y += ((autoW ? .03 : 1) - doorM.scale.y) * Math.min(1, dt * 7);
+  if (!autoW) return false;
+  const a = autoW; a.t += dt; pl.x += (.5 - pl.x) * Math.min(1, dt * 8); pl.z += a.dir * 2.5 * dt;
+  let da = (a.dir < 0 ? Math.PI : 0) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 12);
+  pl.moving = true; const w0 = pl.walk; pl.walk += dt * 8; if (Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) beep('step');
+  if (a.t >= a.T) { if (a.dir > 0) { autoW = null; pl.moving = false; } else if (!a.fired) { a.fired = true; ext.enter(() => { autoW = null; pl.moving = false; }); } }
+  return true;
+}
+function openTryOn() { if (!tryOn) return toast('Coba kaos belum siap'); if (fp) setFP(false); const go = () => { pl.ry = Math.atan2(-pl.x, -pl.z); tryOn.open(); }; if (ext) ext.cross(go, { dur: 700, zoom: .03 }); else go(); }
 function initExt() {
   try {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, .08), new THREE.MeshLambertMaterial({ color: 0x4a5058 })); door.position.set(.5, 1.15, -5.52); scene.add(door);   // pintu baja ke outdoor
-    tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.3), new THREE.MeshBasicMaterial({ color: 0xeaf3ff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); glow.position.set(.5, 1.15, -5.57); scene.add(glow);   // cahaya siang di balik pintu
+    const dg = new THREE.BoxGeometry(1.5, 2.3, .08); dg.translate(0, -1.15, 0);                                                                            // titik putar di tepi atas: pintu menggulung naik saat dibuka
+    doorM = new THREE.Mesh(dg, new THREE.MeshLambertMaterial({ color: 0x4a5058 })); doorM.position.set(.5, 2.3, -5.52); scene.add(doorM);   // pintu baja ke outdoor
+    tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
     ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }

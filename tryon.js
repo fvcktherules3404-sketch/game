@@ -38,10 +38,14 @@ export function createTryOn(c) {
     root.info = el('div', 'text-align:center;margin-top:6px;text-shadow:0 0 4px #000'); root.append(root.info);
     const arrow = (t, d, side) => { const b = btn(t, () => { idx = step(idx, list.length, d); draw(); }, `position:absolute;top:50%;${side}:8px;font-size:28px;pointer-events:auto;padding:10px 16px`); root.append(b); };
     arrow('◀', -1, 'left'); arrow('▶', 1, 'right');
-    const bot = el('div', 'position:absolute;bottom:10px;left:0;right:0;text-align:center;pointer-events:auto'); bot.append(btn('LEPAS', () => { clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); }), btn('BELI INI', () => { const p = list[idx]; if (p) { T.close(); c.openProduct(p.id); } }), btn('TUTUP', () => T.close())); root.append(bot);
+    const bot = el('div', 'position:absolute;bottom:10px;left:0;right:0;text-align:center;pointer-events:auto'); bot.append(btn('LEPAS', () => { clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); }), btn('BELI INI', () => { const p = list[idx]; if (p) { T.close(true); c.openProduct(p.id); } }), btn('TUTUP', () => T.close())); root.append(bot);
     document.body.append(root); frontCam(); draw();
   };
   T.update = () => { if (T.active) frontCam(); };
-  T.close = function () { if (!T.active) return; T.active = false; clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); root.remove(); c.setPaused(false); };
+  T.close = function (now) {                                    // now=true: tutup seketika (mis. menuju halaman produk); selain itu cross-dissolve halus kembali ke kamera biasa
+    if (!T.active || T.closing) return; T.closing = true; root.remove();
+    const fin = () => { T.active = false; T.closing = false; clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); c.setPaused(false); };
+    if (!now && c.cross) c.cross(fin, { dur: 650, zoom: .03 }); else fin();
+  };
   return T;
 }
