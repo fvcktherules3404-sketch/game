@@ -1,18 +1,26 @@
-// tryon.js - coba kaos di cermin. Sesuai sketsa pemilik: panel di ATAS (tab Semua|Pre Order|Ready|Sold + foto kaos),
-// tokoh di tengah, kamera otomatis TAMPAK DEPAN karakter, panah kiri/kanan = kaos sebelumnya/berikutnya.
+// tryon.js v4 - coba kaos di cermin. UI elegan: SEMUA ikon di bilah atas (menggantikan tombol HUD atas), foto kaos di bawah bilah,
+// panah kiri/kanan di sisi layar, kamera otomatis TAMPAK DEPAN karakter.
 // Dipasang dari game.js: ext.tryOn = createTryOn({THREE, camera, getPM, getPl, S, colorOf, AR, rp, esc, openProduct, setPaused, toast})
-const COLLAR = .35, PRINT_TOP = -.15;                               // setengah tinggi badan kapsul (.17 + .36/2); jarak cetakan dari kerah
+import { GX_CSS } from './spray.js?v=2';
 export const TABS = [['all', 'Semua'], ['pre', 'Pre Order'], ['ready', 'Ready'], ['sold', 'Sold']];
+const COLLAR = .35, PRINT_TOP = -.15;                               // setengah tinggi badan kapsul (.17 + .36/2); jarak cetakan dari kerah
 export const filterProducts = (list, tab) => (list || []).filter(p => tab === 'all' || (p.badge || '').toLowerCase() === tab);
 export const step = (i, n, d) => n ? (i + d + n) % n : 0;            // putar: kiri/kanan
 export function decalSize(img, PRINT_W = .28, MAXH = .40) {          // lebar cetak 0,28 m, tinggi ikut rasio (maks 0,40)
   const r = img && img.naturalWidth ? img.naturalHeight / img.naturalWidth : 1; let w = PRINT_W, h = w * r;
   if (h > MAXH) { h = MAXH; w = h / r; } return { w, h };
 }
+const TCSS = `.tx-strip{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 62px);display:flex;gap:8px;overflow-x:auto;padding:8px;background:rgba(18,18,20,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:16px;pointer-events:auto}
+.tx-th{flex:0 0 58px;height:58px;border-radius:12px;background:#111 center/cover no-repeat;border:2px solid transparent;font-size:9px;overflow:hidden;color:#fff}.tx-th.on{border-color:#e8ff3a}
+.tx-tabs{flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto;white-space:nowrap}.tx-tabs .gx-b{height:36px;min-width:0;padding:0 10px;font-size:11px}
+.tx-info{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 142px);text-align:center;font:700 14px system-ui;text-shadow:0 1px 6px #000;pointer-events:none}
+.tx-arrow{position:absolute;top:50%;width:46px;height:64px;margin-top:-20px;border:0;border-radius:16px;background:rgba(18,18,20,.6);color:#fff;font-size:22px;pointer-events:auto;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}`;
+const IC = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export function createTryOn(c) {
   const T = { active: false }, THREE = c.THREE; let list = [], tab = 'all', idx = 0, decal = null, saved = null, root = null;
-  const el = (t, css, txt) => { const e = document.createElement(t); e.style.cssText = css; if (txt) e.textContent = txt; return e; };
-  const btn = (t, f, css = '') => { const b = el('button', 'background:#222;color:#fff;border:1px solid #666;border-radius:8px;padding:8px 10px;margin:2px;font:600 12px system-ui;' + css, t); b.onclick = f; return b; };
+  const el = (t, cls, html, f) => { const e = document.createElement(t); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (f) e.onclick = f; return e; };
+  function css() { if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = GX_CSS; ((document.head || document.body).appendChild(st)); }
+    if (!(document.getElementById && document.getElementById('tx-css'))) { const st = document.createElement('style'); st.id = 'tx-css'; st.textContent = TCSS; ((document.head || document.body).appendChild(st)); } }
   function clearDecal() { const body = c.getPM().g.children[0]; if (decal) { body.remove(decal); decal.geometry.dispose(); decal.material.dispose(); decal = null; } }
   const own = {};                                                // cache gambar desain milik coba kaos
   function loadDesign(url, then) {
@@ -30,28 +38,31 @@ export function createTryOn(c) {
   }
   function draw() {
     list = filterProducts(c.S.products, tab); if (idx >= list.length) idx = 0;
-    root.tabs.innerHTML = ''; TABS.forEach(([k, n]) => root.tabs.append(btn(n, () => { tab = k; idx = 0; draw(); }, tab === k ? 'border-color:#fff;background:#555' : '')));
-    root.strip.innerHTML = ''; list.forEach((p, i) => { const b = el('div', 'flex:0 0 64px;height:64px;border:2px solid ' + (i === idx ? '#fff' : '#555') + ';border-radius:8px;background:#111 center/cover;margin-right:6px;font-size:9px;overflow:hidden'); if (p.thumb) b.style.backgroundImage = `url("${p.thumb}")`; else b.textContent = p.name; b.onclick = () => { idx = i; draw(); }; root.strip.append(b); });
+    root.tabs.innerHTML = ''; TABS.forEach(([k, n]) => root.tabs.append(el('button', 'gx-b' + (tab === k ? ' on' : ''), n, () => { tab = k; idx = 0; draw(); })));
+    root.strip.innerHTML = ''; list.forEach((p, i) => { const b = el('div', 'tx-th' + (i === idx ? ' on' : ''), p.thumb ? '' : p.name); if (p.thumb) b.style.backgroundImage = `url("${p.thumb}")`; b.onclick = () => { idx = i; draw(); }; root.strip.append(b); });
+    root.strip.style.display = list.length ? 'flex' : 'none';
     wear(list[idx]); root.info.textContent = list[idx] ? `${list[idx].name} · ${c.rp ? c.rp(list[idx].priceN) : list[idx].priceN}` : 'Tidak ada kaos di tab ini';
   }
   function frontCam() {                                         // kamera tampak depan: di depan arah hadap pemain
-    const PM = c.getPM(), pl = c.getPl(), f = [Math.sin(pl.ry), Math.cos(pl.ry)];   // ASUMSI: depan = (sin ry, cos ry); verifikasi di HP, balik tanda bila membelakangi
+    const pl = c.getPl(), f = [Math.sin(pl.ry), Math.cos(pl.ry)];   // ASUMSI: depan = (sin ry, cos ry); balik tanda bila membelakangi
     c.camera.position.set(pl.x + f[0] * 2.4, 1.15, pl.z + f[1] * 2.4); c.camera.lookAt(pl.x, 1.0, pl.z);
   }
   T.open = function () {
-    if (T.active) return; T.active = true; document.body.classList.add('tryon'); c.setPaused(true); const pl = c.getPl(); saved = { ry: pl.ry, col: c.getPM().g.children[0].material.color.clone() };
-    root = el('div', 'position:fixed;inset:0;z-index:60;pointer-events:none;font-family:system-ui;color:#fff');
-    const top = el('div', 'pointer-events:auto;background:#000c;padding:6px;border-radius:0 0 12px 12px'); root.tabs = el('div', 'white-space:nowrap;overflow-x:auto'); root.strip = el('div', 'display:flex;overflow-x:auto;padding:4px 0'); top.append(root.tabs, root.strip); root.append(top);
-    root.info = el('div', 'text-align:center;margin-top:6px;text-shadow:0 0 4px #000'); root.append(root.info);
-    const arrow = (t, d, side) => { const b = btn(t, () => { idx = step(idx, list.length, d); draw(); }, `position:absolute;top:50%;${side}:8px;font-size:28px;pointer-events:auto;padding:10px 16px`); root.append(b); };
-    arrow('◀', -1, 'left'); arrow('▶', 1, 'right');
-    const bot = el('div', 'position:absolute;bottom:10px;left:0;right:0;text-align:center;pointer-events:auto'); bot.append(btn('LEPAS', () => { clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); }), btn('BELI INI', () => { const p = list[idx]; if (p) { T.close(true); c.openProduct(p.id); } }), btn('TUTUP', () => T.close())); root.append(bot);
+    if (T.active) return; T.active = true; css(); (document.body.classList && document.body.classList.add('tryon', 'gx')); c.setPaused(true); const pl = c.getPl(); saved = { ry: pl.ry, col: c.getPM().g.children[0].material.color.clone() };
+    root = el('div', 'gx');
+    const bar = el('div', 'gx-top'); root.tabs = el('div', 'tx-tabs');
+    bar.append(el('button', 'gx-b', IC('<path d="M6 6l12 12M18 6L6 18"/>'), () => T.close()), root.tabs,
+      el('button', 'gx-b', IC('<path d="M4 12a8 8 0 108-8M4 4v5h5"/>'), () => { clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); }),
+      el('button', 'gx-b ok', IC('<path d="M5 12.5l4.5 4.5L19 7.5"/>') + '<span>BELI</span>', () => { const p = list[idx]; if (p) { T.close(true); c.openProduct(p.id); } }));
+    bar.children[2].title = 'Lepas kaos'; root.strip = el('div', 'tx-strip'); root.info = el('div', 'tx-info');
+    const arrow = (t, d, side) => { const b = el('button', 'tx-arrow', t, () => { idx = step(idx, list.length, d); draw(); }); b.style[side] = '8px'; return b; };
+    root.append(bar, root.strip, root.info, arrow('◀', -1, 'left'), arrow('▶', 1, 'right'));
     document.body.append(root); frontCam(); draw();
   };
   T.update = () => { if (T.active) frontCam(); };
   T.close = function (now) {                                    // now=true: tutup seketika (mis. menuju halaman produk); selain itu cross-dissolve halus kembali ke kamera biasa
     if (!T.active || T.closing) return; T.closing = true; root.remove();
-    const fin = () => { T.active = false; T.closing = false; document.body.classList.remove('tryon'); clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); c.setPaused(false); };
+    const fin = () => { T.active = false; T.closing = false; (document.body.classList && document.body.classList.remove('tryon', 'gx')); clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); c.setPaused(false); };
     if (!now && c.cross) c.cross(fin, { dur: 650, zoom: .03 }); else fin();
   };
   return T;

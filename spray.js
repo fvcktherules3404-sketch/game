@@ -1,22 +1,61 @@
-// spray.js - melukis LANGSUNG di tembok 3D (gaya VR): jari di layar = sinar ke tembok = semprotan pilox.
-// Dipakai outdoor.js. Tidak bergantung THREE. Bagian murni (geometri sinar, partikel, kotak) diuji di Node.
-// Skala piksel tembok = skala server: PPM piksel per meter (24 m = 4096 px). Goresan disimpan sebagai titik berseed
-// (deterministik), jadi tampilan layar, undo, dan PNG yang dikirim ke server selalu identik.
-import { splitBox } from './wall.js?v=1';
+// spray.js v2 - editor grafiti gaya ibisPaint, melukis LANGSUNG di tembok 3D: jari di layar = sinar ke tembok.
+// Dipakai outdoor.js. Tidak bergantung THREE. Bagian murni (geometri sinar, goresan, kotak) diuji di Node.
+// Skala piksel tembok = skala server: PPM piksel per meter (24 m = 4096 px).
+// Goresan disimpan sebagai titik; tampilan layar, undo, dan PNG yang dikirim ke server dibuat dari titik yang sama.
+// Alat: Pilox (semprot lembut, menetes bila ditahan), Kuas, Pena, Penghapus. Ada pemilih warna (palet, roda, kode hex),
+// ukuran, opasitas, dan STABILIZER (penghalus goresan seperti ibisPaint).
+import { splitBox } from './wall.js?v=2';
 export const PPM = 4096 / 24;
-export const BRUSH = { Skinny: { r: 5, hard: 0, n: 6 }, Medium: { r: 12, hard: 0, n: 12 }, Fat: { r: 26, hard: 0, n: 22 }, Outline: { r: 6, hard: 1, n: 9 } };   // r = jari-jari semprot (px tembok)
-export const COLORS = { Hitam: '#111', Putih: '#fff', Merah: '#e0201b', Oranye: '#ff7a00', Kuning: '#ffd400', 'Hijau neon': '#39ff14', 'Hijau tua': '#0b6b3a', Tosca: '#14c8b4', 'Biru langit': '#4fb6ff', Kobalt: '#1f4fd8', Ungu: '#7a2fd0', Magenta: '#e8159a', Coklat: '#7a4a21', Abu: '#888' };
+export const TOOLS = {
+  pilox: { name: 'Pilox', kind: 'spray', min: 10, max: 140, def: 46 },
+  kuas: { name: 'Kuas', kind: 'path', min: 3, max: 90, def: 18 },
+  pena: { name: 'Pena', kind: 'path', min: 2, max: 24, def: 5 },
+  hapus: { name: 'Penghapus', kind: 'erase', min: 6, max: 120, def: 34 }
+};
+export const BRUSH = TOOLS;                                     // nama lama, tetap diekspor
+export const PALETTE = ['#111111', '#ffffff', '#8a8a8a', '#c9c9c9', '#e0201b', '#ff5a1f', '#ff7a00', '#ffb000', '#ffd400', '#e8ff3a', '#9be21a', '#39ff14',
+  '#0b6b3a', '#14a85a', '#14c8b4', '#00e5ff', '#4fb6ff', '#1f7be0', '#1f4fd8', '#16208f', '#7a2fd0', '#b14cff', '#e8159a', '#ff5fa8',
+  '#7a4a21', '#a8703a', '#d9b08c', '#f5e6c8', '#5a1020', '#2b3a2e', '#334455', '#ffe0b0'];
+export const hexOk = s => /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(s || '').trim());
+export function normHex(s) { s = String(s || '').trim().replace('#', '').toLowerCase(); if (s.length === 3) s = s.split('').map(c => c + c).join(''); return /^[0-9a-f]{6}$/.test(s) ? '#' + s : null; }
+export function hex2rgb(h) { const n = normHex(h) || '#000000'; return [parseInt(n.slice(1, 3), 16), parseInt(n.slice(3, 5), 16), parseInt(n.slice(5, 7), 16)]; }
+export const rgb2hex = (r, g, b) => '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+export function hsv2rgb(h, s, v) { h = ((h % 360) + 360) % 360; const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c; let r = 0, g = 0, b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0]; else if (h < 120) [r, g, b] = [x, c, 0]; else if (h < 180) [r, g, b] = [0, c, x]; else if (h < 240) [r, g, b] = [0, x, c]; else if (h < 300) [r, g, b] = [x, 0, c]; else [r, g, b] = [c, 0, x];
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255]; }
+export function rgb2hsv(r, g, b) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) { if (mx === r) h = 60 * (((g - b) / d) % 6); else if (mx === g) h = 60 * ((b - r) / d + 2); else h = 60 * ((r - g) / d + 4); } return [(h + 360) % 360, mx ? d / mx : 0, mx]; }
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const gauss = r => { let s = 0; for (let i = 0; i < 4; i++) s += r(); return (s - 2) / 0.58; };
-// satu titik semprot -> array datar [x,y,q, x,y,q, ...] (urutan pemakaian rng harus tetap agar deterministik)
-export function dabParticles(s, p, r) {
-  const k = BRUSH[s.cap], out = [];
-  for (let j = 0; j < p[2]; j++) { const rr = k.hard ? Math.sqrt(r()) * k.r * 0.5 : Math.abs(gauss(r)) * k.r * 0.5, an = r() * 6.283, q = k.hard ? 1.6 : 1 + r() * 1.6; out.push(p[0] + Math.cos(an) * rr, p[1] + Math.sin(an) * rr, q); }
-  return out;
+export function hash(seed, i, k = 0) { let h = (seed ^ Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(k + 7, 0x85EBCA6B)) >>> 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b) >>> 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b) >>> 0; h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+// ---- menggambar goresan ke ctx (koordinat = piksel tembok; transform sudah diatur pemanggil) ----
+const spr = new Map();
+function sprite(color, r) {                                       // stempel bulat lembut (tengah pekat, tepi memudar), di-cache
+  r = Math.max(2, Math.round(r)); const key = color + '|' + r; let c = spr.get(key); if (c) return c;
+  if (typeof document === 'undefined') return null; c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext && c.getContext('2d'); if (!g || !g.createRadialGradient) return null;
+  const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null; gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.45, `rgba(${R},${G},${B},.7)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); if (spr.size > 90) spr.clear(); spr.set(key, c); return c;
 }
-export const alphaOf = s => s.a * (BRUSH[s.cap].hard ? 1 : 0.55);
-export function fillParticles(c, s, arr) { c.fillStyle = s.color; c.globalAlpha = alphaOf(s); for (let i = 0; i < arr.length; i += 3) { c.beginPath(); c.arc(arr[i], arr[i + 1], arr[i + 2], 0, 6.283); c.fill(); } c.globalAlpha = 1; }
-export function replayStroke(c, s) { const r = rng(s.seed); s.pts.forEach(p => fillParticles(c, s, dabParticles(s, p, r))); }
+export function drawStroke(g, s, from = 0) {
+  const T = TOOLS[s.tool]; if (!T || !s.pts.length) return;
+  if (T.kind === 'spray') {
+    const r = s.size / 2, rr = Math.max(2, Math.round(r));
+    for (let i = from; i < s.pts.length; i++) {
+      const p = s.pts[i];
+      if (p[2]) { g.globalAlpha = Math.min(1, s.a); g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], Math.max(1.2, s.size * .07), 0, 6.283); g.fill(); continue; }   // tetesan
+      const sp = sprite(s.color, r); g.globalAlpha = Math.min(1, s.a * .34);
+      if (sp) g.drawImage(sp, p[0] - rr, p[1] - rr, rr * 2, rr * 2); else { g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], r * .8, 0, 6.283); g.fill(); }
+      g.globalAlpha = Math.min(1, s.a * .8); g.fillStyle = s.color;                      // percikan kecil di tepi
+      for (let k = 0; k < 3; k++) { const an = hash(s.seed, i, k) * 6.283, d = (.55 + hash(s.seed, i, k + 9) * .7) * r, q = .7 + hash(s.seed, i, k + 19) * 1.5; g.beginPath(); g.arc(p[0] + Math.cos(an) * d, p[1] + Math.sin(an) * d, q, 0, 6.283); g.fill(); }
+    }
+    g.globalAlpha = 1; return;
+  }
+  const pts = s.pts; g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = s.size;
+  if (T.kind === 'erase') { g.globalCompositeOperation = 'destination-out'; g.strokeStyle = g.fillStyle = '#000'; g.globalAlpha = 1; } else { g.strokeStyle = g.fillStyle = s.color; g.globalAlpha = s.a; }
+  if (pts.length === 1) { g.beginPath(); g.arc(pts[0][0], pts[0][1], s.size / 2, 0, 6.283); g.fill(); }
+  else { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2); const l = pts[pts.length - 1]; g.lineTo(l[0], l[1]); g.stroke(); }
+  g.restore();
+}
+export const replayStroke = (c, s) => drawStroke(c, s, 0);
 // ---- sinar kamera -> bidang tembok ----
 export function camDir(yaw, pitch) { const cp = Math.cos(pitch); return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp]; }
 // nx,ny dalam -1..1 (kanan, atas positif). fov = derajat vertikal. Sama dengan kamera THREE.lookAt (kanan = [cos yaw, 0, sin yaw]).
@@ -33,10 +72,10 @@ export function hitSurf(sf, pos, dir) {
   if (s < 0 || s > sf.len || y < 0 || y > sf.h) return null;
   return { s, y, t, x, z, px: s * PPM, py: (sf.h - y) * PPM };
 }
-// kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong
+// kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 export function strokeBox(strokes, W, H) {
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
-  strokes.forEach(s => { const r = BRUSH[s.cap].r * 1.8 + 3; s.pts.forEach(p => { a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
+  strokes.forEach(s => { if (s.tool === 'hapus') return; const r = (s.size || 10) * .85 + 3; s.pts.forEach(p => { a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
   if (a > c) return null; a = Math.max(0, Math.floor(a)); b = Math.max(0, Math.floor(b)); c = Math.min(W, Math.ceil(c)); d = Math.min(H, Math.ceil(d));
   return c - a >= 2 && d - b >= 2 ? { x: a, y: b, w: c - a, h: d - b } : null;
 }
@@ -44,52 +83,159 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
   let sc = 1;
   for (let i = 0; i < 6; i++) {
     const cv = document.createElement('canvas'); cv.width = Math.max(2, Math.round(box.w * sc)); cv.height = Math.max(2, Math.round(box.h * sc)); const g = cv.getContext('2d');
-    g.setTransform(sc, 0, 0, sc, -box.x * sc, -box.y * sc); strokes.forEach(s => replayStroke(g, s));
+    g.setTransform(sc, 0, 0, sc, -box.x * sc, -box.y * sc); strokes.forEach(s => drawStroke(g, s, 0));
     const b = await new Promise(r => cv.toBlob(r, 'image/png')); if (b && b.size <= 340000) return b; sc *= .72;
   }
   throw new Error('Gambar terlalu besar, kurangi goresan.');
 }
-// ---- pengendali goresan untuk satu tembok. sink = {dab(arr, stroke), reset()} menggambar ke lapisan draf 3D ----
+// ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
 export function createSpray(o) {
-  const S = { cap: 'Medium', color: '#e0201b', alpha: 1, strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
-  const add = (p) => { const arr = dabParticles(S.cur, p, S.cur.r); S.cur.pts.push(p); o.sink.dab(arr, S.cur); };
-  S.begin = (px, py) => { S.cur = { cap: S.cap, color: S.color, a: S.alpha, seed: Math.random() * 4e9 | 0, pts: [] }; S.cur.r = rng(S.cur.seed); S.strokes.push(S.cur); S.redo = []; add([px, py, BRUSH[S.cap].n]); clearInterval(S.drip); S.drip = setInterval(() => { if (!S.cur) return; const l = S.cur.pts[S.cur.pts.length - 1]; add([l[0], l[1] + 1.4, 2]); }, 90); };   // tahan jari = menetes
-  S.move = (px, py) => {
-    if (!S.cur) return; const l = S.cur.pts[S.cur.pts.length - 1], k = BRUSH[S.cur.cap], st = k.r * .35, dd = Math.hypot(px - l[0], py - l[1]), steps = Math.max(1, Math.floor(dd / st));
-    for (let i = 1; i <= steps; i++) add([l[0] + (px - l[0]) * i / steps, l[1] + (py - l[1]) * i / steps, Math.max(2, Math.round(k.n * Math.min(1.5, st / Math.max(.5, dd / steps) * .8)))]);
+  const S = { tool: 'pilox', color: '#e0201b', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
+  Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; });
+  try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx')) || 'null'); if (sv) {
+    if (TOOLS[sv.tool]) S.tool = sv.tool; if (normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.stab;
+    Object.keys(TOOLS).forEach(k => { const v = sv.sizes && sv.sizes[k]; if (v >= TOOLS[k].min && v <= TOOLS[k].max) S.sizes[k] = v; }); if (Array.isArray(sv.recent)) S.recent = sv.recent.map(normHex).filter(Boolean).slice(0, 10); } } catch (e) { }
+  S.size = S.sizes[S.tool];
+  S.save = () => { try { localStorage.setItem('fvck.gx', JSON.stringify({ tool: S.tool, color: S.color, alpha: S.alpha, stab: S.stab, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
+  S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[t]; S.save(); };
+  S.setSize = v => { const T = TOOLS[S.tool]; S.size = Math.max(T.min, Math.min(T.max, Math.round(v))); S.sizes[S.tool] = S.size; S.save(); };
+  S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
+  S.setStab = v => { S.stab = Math.max(0, Math.min(10, Math.round(v))); S.save(); };
+  S.setColor = h => { const n = normHex(h); if (!n) return false; S.color = n; if (S.tool === 'hapus') { S.tool = 'pilox'; S.size = S.sizes.pilox; } S.recent = [n, ...S.recent.filter(x => x !== n)].slice(0, 10); S.save(); return true; };
+  const push = (x, y, f = 0) => S.cur.pts.push([x, y, f]);
+  const lineTo = (x, y) => {
+    const c = S.cur, l = c.pts[c.pts.length - 1], d = Math.hypot(x - l[0], y - l[1]), from = c.pts.length;
+    if (c.tool === 'pilox') { const st = Math.max(2, c.size * .16), n = Math.floor(d / st); for (let i = 1; i <= n; i++) push(l[0] + (x - l[0]) / d * st * i, l[1] + (y - l[1]) / d * st * i); }
+    else if (d >= 1.5) push(x, y);
+    if (c.pts.length > from) o.sink.seg(c, from);
   };
-  S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.cur) { delete S.cur.r; } S.cur = null; };
-  const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => { const r = rng(s.seed); s.pts.forEach(p => o.sink.dab(dabParticles(s, p, r), s)); }); };
+  S.begin = (px, py) => {
+    S.end(); const seed = Math.random() * 4e9 | 0;
+    S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0]] }; S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.lastMove = Date.now(); S.nd = 0;
+    o.sink.begin(S.cur); o.sink.seg(S.cur, 0);
+    if (S.cur.tool === 'pilox') S.drip = setInterval(() => {              // tahan jari tanpa bergerak = cat menetes
+      const c = S.cur; if (!c || Date.now() - S.lastMove < 320 || S.nd > 170) return; const l = c.pts[c.pts.length - 1], from = c.pts.length; S.nd++; c.pts.push([l[0], l[1] + 1.4, 1]); o.sink.seg(c, from); }, 90);
+  };
+  S.move = (px, py) => {
+    if (!S.cur) return; S.raw = [px, py]; S.lastMove = Date.now(); S.nd = 0;
+    const k = 1 / (1 + S.stab * 1.15); S.f[0] += (px - S.f[0]) * k; S.f[1] += (py - S.f[1]) * k; lineTo(S.f[0], S.f[1]);      // stabilizer: titik mengejar jari
+  };
+  S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.cur && S.raw && S.stab > 0) lineTo(S.raw[0], S.raw[1]); S.cur = null; };    // ujung goresan menyusul ke posisi jari
+  const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); };
   S.undo = () => { S.end(); const s = S.strokes.pop(); if (s) { S.redo.push(s); rebuild(); } return !!s; };
   S.redoIt = () => { const s = S.redo.pop(); if (s) { S.strokes.push(s); rebuild(); } return !!s; };
   S.discard = () => { S.end(); S.strokes = []; S.redo = []; o.sink.reset(); };
   S.dirty = () => S.strokes.length > 0;
-  S.paste = async () => {                               // kirim ke server (maks 3 potong lebar), lalu kosongkan draf
+  S.paste = async () => {                               // kirim ke server (maks 3 potong lebar); lukisan langsung tampil lokal, lalu draf dikosongkan
     S.end(); const b = strokeBox(S.strokes, W, H); if (!b) return 'Belum ada gambar.'; const parts = splitBox(b); if (!parts) return 'Terlalu lebar (maks 3 potong).';
-    S.busy = true;
-    try { for (const p of parts) await o.wall.submit('graffiti', p, await toBlob(S.strokes, p)); await o.wall.sync();
+    S.busy = true; let pending = false;
+    try {
+      for (const p of parts) { const blob = await toBlob(S.strokes, p), j = await o.wall.submit('graffiti', p, blob); if (j && j.status === 'pending') pending = true; if (o.wall.addLocal && j && j.id) await o.wall.addLocal({ id: j.id, seq: j.seq, kind: 'graffiti', x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blob); }
+      if (o.wall.sync) await o.wall.sync(true);
       const t0 = Date.now(); while (Date.now() - t0 < 3000 && (o.wall.pieces || []).some(q => !(o.wall.imgs && o.wall.imgs.get(q.id)))) await new Promise(r => setTimeout(r, 120));   // tunggu gambar baru termuat agar tak berkedip
-      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); return 'Tertempel ✔'; }
-    catch (e) { return e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : ''); } finally { S.busy = false; }
+      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔';
+    } catch (e) { return e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : ''); } finally { S.busy = false; }
   };
   return S;
 }
-// ---- bilah alat (DOM) ----
-export function sprayBar(S, o) {                         // o: {say?, onPaste, onClose, onChange}
-  const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;right:0;bottom:208px;z-index:55;pointer-events:none;font:13px system-ui;color:#fff';
-  const msg = document.createElement('div'); msg.style.cssText = 'margin:0 8px 6px;display:inline-block;background:#000b;padding:4px 8px;border-radius:6px;pointer-events:none';
-  const row1 = document.createElement('div'), row2 = document.createElement('div'); [row1, row2].forEach(r => { r.style.cssText = 'pointer-events:auto;overflow-x:auto;white-space:nowrap;padding:3px 6px;background:#1c1c1ccc'; });
-  el.append(msg, row1, row2);
-  const say = t => { msg.textContent = t; msg.style.display = t ? 'inline-block' : 'none'; };
-  const btn = (t, f, on) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'background:' + (on ? '#555' : '#333') + ';color:#fff;border:1px solid ' + (on ? '#fff' : '#555') + ';border-radius:8px;padding:8px 10px;margin:2px;font:inherit'; b.onclick = () => { f(); draw(); }; return b; };
-  function draw() {
-    row1.textContent = ''; row2.textContent = '';
-    Object.keys(BRUSH).forEach(k => row1.append(btn(k, () => { S.cap = k; }, S.cap === k)));
-    row1.append(btn('↶', () => { if (!S.undo()) say('Tidak ada yang di-undo.'); }), btn('↷', () => S.redoIt()), btn('Opasitas ' + Math.round(S.alpha * 100) + '%', () => { S.alpha = S.alpha > .5 ? .4 : 1; }));
-    row1.append(btn(S.busy ? '…' : 'TEMPEL', async () => { if (S.busy) return; say('Mengirim…'); say(await S.paste()); draw(); if (o.onPaste) o.onPaste(); }), btn(S.dirty() && o.closeArmed ? 'BUANG & KELUAR' : 'SELESAI', () => o.onClose()));
-    Object.entries(COLORS).forEach(([n, h]) => { const d = document.createElement('span'); d.title = n; d.style.cssText = 'display:inline-block;width:28px;height:28px;border-radius:50%;margin:3px;vertical-align:middle;background:' + h + ';border:2px solid ' + (S.color === h ? '#fff' : '#666'); d.onclick = () => { S.color = h; draw(); }; row2.append(d); });
+// ---- UI gaya ibisPaint: bilah ikon di atas, pencet alat/warna -> panel turun ----
+const ICON = {
+  x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 010 10h-3" transform="translate(0 -3)"/>',
+  redo: '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 000 10h3" transform="translate(0 -3)"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  pilox: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M12 3v3"/><path d="M17 4l2-1M18 7h3M17 10l2 1"/>', kuas: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 7 0 8-3 1-2 0-4-2-5z"/>',
+  pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>'
+};
+const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
+export const GX_CSS = `body.gx .hud-top{display:none!important}
+.gx{position:fixed;inset:0;z-index:55;pointer-events:none;font:13px/1.2 system-ui,-apple-system,sans-serif;color:#f4f4ee;-webkit-user-select:none;user-select:none}
+.gx *{box-sizing:border-box}
+.gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:6px;padding:6px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 10px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:600 12px system-ui;cursor:pointer}
+.gx-b:active{background:rgba(255,255,255,.2)}.gx-b[disabled]{opacity:.3}.gx-b.on{background:rgba(232,255,58,.18);box-shadow:inset 0 0 0 1.5px #e8ff3a}
+.gx-b.ok{background:#e8ff3a;color:#111;padding:0 14px;font-weight:800;letter-spacing:.3px}.gx-b.warn{background:#e0201b}
+.gx-sp{flex:1}.gx-sw{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0008}
+.gx-msg{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);max-width:92%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.72);font-size:12px;pointer-events:none;text-align:center}
+.gx-panel{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 62px);max-height:62vh;overflow:auto;padding:12px;background:rgba(24,24,27,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.gx-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.gx-tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:600 11px system-ui}
+.gx-tile.on{background:rgba(232,255,58,.16);box-shadow:inset 0 0 0 1.5px #e8ff3a;color:#e8ff3a}
+.gx-row{display:flex;align-items:center;gap:10px;margin:10px 2px}.gx-row label{width:84px;font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px}.gx-row output{width:62px;text-align:right;font-size:12px;opacity:.9;font-variant-numeric:tabular-nums}
+.gx-row input[type=range]{flex:1;accent-color:#e8ff3a;height:28px}
+.gx-tabs{display:flex;gap:6px;margin-bottom:10px}.gx-tabs .gx-b{flex:1;height:34px}
+.gx-pal{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.gx-pal i{aspect-ratio:1;border-radius:9px;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}.gx-pal i.on{border-color:#fff}
+.gx-h{margin:10px 2px 6px;font-size:11px;opacity:.6;letter-spacing:.5px;text-transform:uppercase}
+.gx-wheel{display:block;margin:0 auto 8px;width:220px;height:220px;touch-action:none}
+.gx-hex{display:flex;align-items:center;gap:8px;margin-top:4px}.gx-hex input[type=text]{flex:1;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font:600 15px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}`;
+export function sprayBar(S, o) {                         // o: {onPaste, onClose, onChange, closeArmed}
+  if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = GX_CSS; ((document.head || document.body).appendChild(st)); }
+  if (document.body.classList) document.body.classList.add('gx');
+  const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
+  top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
+  let open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
+  const say = t => { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; clearTimeout(msgT); if (t) msgT = setTimeout(() => { msg.style.display = 'none'; }, 3800); };
+  const mk = (tag, cls, html, f) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (f) e.onclick = f; return e; };
+  function drawTop() {
+    top.textContent = '';
+    const close = mk('button', 'gx-b' + (o.closeArmed ? ' warn' : ''), svg('x'), () => o.onClose && o.onClose()); close.title = o.closeArmed ? 'Buang & keluar' : 'Selesai';
+    const un = mk('button', 'gx-b', svg('undo'), () => { if (!S.undo()) say('Tidak ada yang di-undo.'); drawTop(); }), re = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); drawTop(); });
+    un.disabled = !S.strokes.length; re.disabled = !S.redo.length;
+    const tool = mk('button', 'gx-b' + (open === 'tool' ? ' on' : ''), svg(S.tool, 20) + '<span>' + TOOLS[S.tool].name + '</span>', () => toggle('tool'));
+    const col = mk('button', 'gx-b' + (open === 'color' ? ' on' : ''), '<span class="gx-sw" style="background:' + S.color + '"></span>', () => toggle('color')); col.title = 'Warna';
+    const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>TEMPEL</span>', async () => { if (S.busy) return; say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
+    top.append(close, un, re, mk('span', 'gx-sp'), tool, col, ok);
     if (o.onChange) o.onChange();
   }
-  draw(); document.body.appendChild(el);
-  return { el, say, redraw: draw, destroy: () => el.remove(), contains: t => el.contains(t) };
+  function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
+  function slider(label, icon, min, max, step, val, fmt, set) {
+    const r = mk('div', 'gx-row'), lb = mk('label', '', (icon ? svg(icon, 16) : '') + label), inp = document.createElement('input'), out = mk('output', '', fmt(val));
+    inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = val; inp.oninput = () => { const v = Number(inp.value); set(v); out.textContent = fmt(v); }; r.append(lb, inp, out); return r;
+  }
+  function build() {
+    panel.textContent = ''; panel.hidden = !open; if (!open) return;
+    if (open === 'tool') {
+      const g = mk('div', 'gx-tools'); Object.keys(TOOLS).forEach(k => g.append(mk('button', 'gx-tile' + (S.tool === k ? ' on' : ''), svg(k, 26) + '<span>' + TOOLS[k].name + '</span>', () => { S.setTool(k); build(); drawTop(); })));
+      const T = TOOLS[S.tool]; panel.append(g,
+        slider('Ukuran', '', T.min, T.max, 1, S.size, v => (v / PPM * 100).toFixed(1) + ' cm', v => { S.setSize(v); }),
+        slider('Opasitas', '', 5, 100, 1, Math.round(S.alpha * 100), v => v + '%', v => S.setAlpha(v / 100)),
+        slider('Stabilizer', 'stab', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v)));
+      return;
+    }
+    const tabs = mk('div', 'gx-tabs'); [['palet', 'Palet'], ['roda', 'Roda warna']].forEach(([k, n]) => tabs.append(mk('button', 'gx-b' + (tab === k ? ' on' : ''), n, () => { tab = k; build(); }))); panel.append(tabs);
+    const hexIn = document.createElement('input'), sw = mk('span', 'gx-sw'); sw.style.background = S.color;
+    const apply = h => { if (S.setColor(h)) { hsv = rgb2hsv(...hex2rgb(S.color)); sw.style.background = S.color; hexIn.value = S.color.toUpperCase(); const dot = top.querySelector && top.querySelector('.gx-sw'); if (dot) dot.style.background = S.color; } };
+    if (tab === 'palet') {
+      const pal = mk('div', 'gx-pal'); PALETTE.forEach(h => { const i = mk('i', S.color === h ? 'on' : '', '', () => { apply(h); build(); }); i.style.background = h; pal.append(i); }); panel.append(pal);
+      if (S.recent.length) { panel.append(mk('div', 'gx-h', 'Terakhir dipakai')); const rc = mk('div', 'gx-pal'); S.recent.forEach(h => { const i = mk('i', S.color === h ? 'on' : '', '', () => { apply(h); build(); }); i.style.background = h; rc.append(i); }); panel.append(rc); }
+    } else {
+      const cv = document.createElement('canvas'); cv.className = 'gx-wheel'; cv.width = cv.height = 440; panel.append(cv); makeWheel(cv, () => hsv, v => { hsv = v; apply(rgb2hex(...hsv2rgb(v[0], v[1], v[2]))); hsv = v; }).draw();
+    }
+    const hx = mk('div', 'gx-hex'); hexIn.type = 'text'; hexIn.maxLength = 7; hexIn.value = S.color.toUpperCase(); hexIn.placeholder = '#RRGGBB'; hexIn.setAttribute('autocapitalize', 'characters'); hexIn.setAttribute('autocomplete', 'off');
+    hexIn.oninput = () => { if (hexOk(hexIn.value)) { apply(normHex(hexIn.value)); } };
+    hexIn.onchange = () => { if (hexOk(hexIn.value) && tab === 'roda') build(); };
+    hx.append(sw, hexIn); panel.append(mk('div', 'gx-h', 'Kode warna (hex)'), hx);
+  }
+  // roda warna: cincin hue + kotak saturasi/kecerahan
+  function makeWheel(cv, get, set) {
+    const W = cv.width, c = W / 2, R = c - 6, r = R - W * .115, q = r * .68;
+    function draw() {
+      const g = cv.getContext('2d'), [h, s, v] = get(); g.clearRect(0, 0, W, W); g.lineWidth = R - r + 1;
+      for (let a = 0; a < 360; a++) { g.beginPath(); g.strokeStyle = `hsl(${a},100%,50%)`; g.arc(c, c, (R + r) / 2, (a - 1) * Math.PI / 180, (a + 1) * Math.PI / 180); g.stroke(); }
+      g.fillStyle = `hsl(${h},100%,50%)`; g.fillRect(c - q, c - q, q * 2, q * 2);
+      let gr = g.createLinearGradient(c - q, 0, c + q, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(c - q, c - q, q * 2, q * 2);
+      gr = g.createLinearGradient(0, c - q, 0, c + q); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(c - q, c - q, q * 2, q * 2);
+      const ha = h * Math.PI / 180, hx = c + Math.cos(ha) * (R + r) / 2, hy = c + Math.sin(ha) * (R + r) / 2, sx = c - q + s * q * 2, sy = c - q + (1 - v) * q * 2;
+      [[hx, hy, 15], [sx, sy, 13]].forEach(([x, y, rad]) => { g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 2; g.strokeStyle = '#0009'; g.stroke(); });
+    }
+    let mode = null;
+    const at = e => { const b = cv.getBoundingClientRect(), k = W / Math.max(1, b.width); return [(e.clientX - b.left) * k - c, (e.clientY - b.top) * k - c]; };
+    const upd = e => { const [x, y] = at(e), cur = get(); let n = cur;
+      if (mode === 'h') n = [(Math.atan2(y, x) * 180 / Math.PI + 360) % 360, cur[1], cur[2]];
+      else if (mode === 'sv') n = [cur[0], Math.max(0, Math.min(1, (x + q) / (2 * q))), Math.max(0, Math.min(1, 1 - (y + q) / (2 * q)))];
+      set(n); draw(); };
+    cv.addEventListener('pointerdown', e => { const [x, y] = at(e), d = Math.hypot(x, y); mode = d >= r - 4 ? 'h' : (Math.abs(x) <= q + 6 && Math.abs(y) <= q + 6 ? 'sv' : null); if (!mode) return; if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId); upd(e); });
+    cv.addEventListener('pointermove', e => { if (mode) upd(e); }); const end = () => { mode = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    return { draw };
+  }
+  drawTop(); document.body.appendChild(el);
+  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { el.remove(); if (document.body.classList) document.body.classList.remove('gx'); clearTimeout(msgT); }, contains: t => el.contains(t) };
 }

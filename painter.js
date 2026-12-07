@@ -1,6 +1,6 @@
 // painter.js - editor grafiti pilox (overlay layar penuh). openPainter({wall, focusX, setPaused, toast, onClose})
 // Dibuat dari paint-test.html; 'wall' = createWall('outdoor') yang sudah berjalan (lihat outdoor.js).
-import { splitBox } from './wall.js?v=1';
+import { splitBox } from './wall.js?v=2';
 const CSS = `html,body{margin:0;height:100%;background:#111;color:#fff;font:13px system-ui;overflow:hidden;touch-action:none}
 #v{position:absolute;inset:0 0 96px 0;width:100%;height:calc(100% - 96px);touch-action:none}
 #bar{position:absolute;left:0;right:0;bottom:0;height:96px;background:#1c1c1c;padding:6px;box-sizing:border-box;overflow-x:auto;white-space:nowrap}

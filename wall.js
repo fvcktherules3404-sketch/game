@@ -10,8 +10,9 @@ export function deviceId() {
 }
 const ERR = { 400: 'Gambar tidak valid.', 403: 'Perangkat diblokir / asal tidak diizinkan.', 409: 'Dinding penuh.', 413: 'Gambar terlalu besar.', 415: 'Format harus PNG/WEBP.', 423: 'Dinding sedang dikunci admin.', 429: 'Terlalu sering, tunggu sebentar.' };
 export function createWall(id, api = WALL_API) {
-  const w = { id, W: 0, H: 0, rev: 0, pieces: [], imgs: new Map(), subs: [] };
+  const w = { id, W: 0, H: 0, rev: 0, pieces: [], imgs: new Map(), subs: [], errs: [], fails: 0, local: new Map() };
   w.onChange = fn => w.subs.push(fn);
+  w.onError = fn => w.errs.push(fn);                    // dipanggil sekali bila server dinding tak terjangkau / dinding tak dikenal
   const emit = () => w.subs.forEach(f => f());
   let q = [], busy = 0;
   function load(p) {                                   // muat gambar bertahap, maks 6 paralel
@@ -25,15 +26,22 @@ export function createWall(id, api = WALL_API) {
       im.src = api + '/v1/img/' + p.id;
     }
   }
-  w.sync = async function () {
-    const r = await fetch(`${api}/v1/walls/${id}/manifest?rev=${w.rev}`); if (!r.ok) throw new Error('manifest ' + r.status);
-    const j = await r.json(); if (j.same) return false;
+  // fresh=true: lewati cache tepi (manifest di-cache 5 detik di server) - dipakai tepat setelah menempel agar hasilnya langsung terbaca
+  w.sync = async function (fresh) {
+    const r = await fetch(`${api}/v1/walls/${id}/manifest?rev=${fresh ? 0 : w.rev}${fresh ? '&_=' + Date.now() : ''}`); if (!r.ok) throw new Error('manifest ' + r.status);
+    const j = await r.json(); if (j.same && !fresh) return false;
     w.rev = j.rev; w.W = j.W; w.H = j.H;
-    w.pieces = j.pieces.map(a => ({ seq: a[0], id: a[1], kind: a[2], x: a[3], y: a[4], w: a[5], h: a[6], rot: a[7], t: a[8] }));
-    w.pieces.forEach(load); emit(); return true;
+    const list = (j.pieces || []).map(a => ({ seq: a[0], id: a[1], kind: a[2], x: a[3], y: a[4], w: a[5], h: a[6], rot: a[7], t: a[8] })), have = new Set(list.map(p => p.id));
+    for (const [pid, lp] of w.local) { if (have.has(pid)) w.local.delete(pid); else if (Date.now() - lp.at > 45000) w.local.delete(pid); else list.push(lp.p); }   // lapisan milik sendiri yang belum ada di manifest (cache) tetap tampil
+    w.pieces = list; w.pieces.forEach(load); emit(); return true;
+  };
+  // tambahkan lapisan yang BARU dikirim sendiri langsung ke tampilan (tanpa menunggu server), memakai gambar lokal
+  w.addLocal = function (p, blob) {
+    return new Promise(ok => { const im = new Image(), url = URL.createObjectURL(blob); im.onload = () => { URL.revokeObjectURL(url); w.imgs.set(p.id, im); if (!w.pieces.some(q => q.id === p.id)) { const np = { t: Date.now(), ...p }; w.pieces.push(np); w.local.set(p.id, { p: np, at: Date.now() }); } emit(); ok(); }; im.onerror = () => { URL.revokeObjectURL(url); ok(); }; im.src = url; });
   };
   let timer = 0;
-  w.start = (ms = 25000) => { w.stop(); w.sync().catch(() => {}); timer = setInterval(() => w.sync().catch(() => {}), ms); };
+  const poll = () => w.sync().then(() => { w.fails = 0; }, e => { if (++w.fails === 2) w.errs.forEach(f => f(String(e && e.message || e))); });
+  w.start = (ms = 8000) => { w.stop(); poll(); timer = setInterval(poll, ms); };
   w.stop = () => { clearInterval(timer); timer = 0; };
   // Gambar semua lapisan yang beririsan dengan jendela dinding (wx0,wy0,ww,wh) ke ctx berukuran (cw,ch). Urut seq = bawah ke atas.
   w.drawInto = function (ctx, wx0, wy0, ww, wh, cw, ch) {

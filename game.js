@@ -1,11 +1,11 @@
 import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261050';
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
-import { createWall } from './wall.js?v=1';
-import { createTryOn } from './tryon.js?v=3';
-import { createExt } from './outdoor.js?v=7';
+import { createWall } from './wall.js?v=2';
+import { createTryOn } from './tryon.js?v=4';
+import { createExt } from './outdoor.js?v=8';
 import { openPainter } from './painter.js?v=1';
-import { openSticker } from './sticker.js?v=1';
+import { openSticker } from './sticker.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
 let paused = true, started = false, muted = localStorage.getItem('fvckgame.mute') === '1', t = 0;

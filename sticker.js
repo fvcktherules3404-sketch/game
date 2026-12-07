@@ -11,13 +11,15 @@ export function openSticker(o) {
   if (!o || !o.wall) { if (o && o.toast) o.toast('Papan stiker belum siap'); return; }
   const wall = o.wall, ov = document.createElement('div');
   ov.style.cssText = 'position:fixed;inset:0;z-index:70;background:#111;color:#fff;font:13px system-ui;touch-action:none';
-  ov.innerHTML = '<canvas style="position:absolute;inset:0 0 96px 0;width:100%;height:calc(100% - 96px);touch-action:none"></canvas><div style="position:absolute;top:6px;left:6px;background:#000a;padding:4px 8px;border-radius:6px"></div><div style="position:absolute;left:0;right:0;bottom:0;height:96px;background:#1c1c1c;padding:6px;box-sizing:border-box;overflow-x:auto;white-space:nowrap"></div><input type="file" accept="image/*" style="display:none">';
+  if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = '.gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:6px;padding:6px;background:rgba(18,18,20,.82);border:1px solid rgba(255,255,255,.1);border-radius:18px}.gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 10px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:#f4f4ee;font:600 12px system-ui}.gx-b:active{background:rgba(255,255,255,.2)}.gx-b.ok{background:#e8ff3a;color:#111;font-weight:800}.gx-sp{flex:1}'; ((document.head || document.body).appendChild(st)); }
+  if (document.body.classList) document.body.classList.add('gx');
+  ov.innerHTML = '<canvas style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas><div style="position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);max-width:92%;background:#000b;padding:6px 12px;border-radius:999px;font-size:12px;text-align:center;pointer-events:none"></div><div class="gx-top"></div><input type="file" accept="image/*" style="display:none">';
   document.body.append(ov);
   const [v, msg, bar, file] = ov.children, cx = v.getContext('2d'); let alive = true, S = null, view = { s: 1, ox: 0, oy: 0 };
   if (o.setPaused) o.setPaused(true);
   const say = t => msg.textContent = t;
-  function close() { alive = false; ov.remove(); if (o.setPaused) o.setPaused(false); if (o.onClose) o.onClose(); }
-  function layout() { const d = devicePixelRatio || 1, w = v.clientWidth, h = v.clientHeight; if (v.width !== w * d) { v.width = w * d; v.height = h * d; } const s = Math.min(w / BW, h / BH) * .95; view = { s, ox: (w - BW * s) / 2, oy: (h - BH * s) / 2, d }; }
+  function close() { alive = false; ov.remove(); if (document.body.classList) document.body.classList.remove('gx'); if (o.setPaused) o.setPaused(false); if (o.onClose) o.onClose(); }
+  function layout() { const d = devicePixelRatio || 1, w = v.clientWidth, h = v.clientHeight; if (v.width !== w * d) { v.width = w * d; v.height = h * d; } const topPad = 74, s = Math.min(w / BW, (h - topPad) / BH) * .95; view = { s, ox: (w - BW * s) / 2, oy: topPad + (h - topPad - BH * s) / 2, d }; }
   function render() {
     if (!alive) return; layout(); const { s, ox, oy, d } = view; cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = '#1a1a1a'; cx.fillRect(0, 0, v.width, v.height);
     cx.save(); cx.translate(ox, oy); cx.scale(s, s); cx.fillStyle = '#bfe0ea'; cx.fillRect(0, 0, BW, BH); wall.drawInto(cx, 0, 0, BW, BH, BW, BH);
@@ -42,14 +44,18 @@ export function openSticker(o) {
   async function enc() { for (const [t, q] of [['image/webp', .85], ['image/webp', .6], ['image/png']]) { const b = await new Promise(r => S.img.toBlob(r, t, q)); if (b && b.type === t && b.size <= 350000) return b; } throw new Error('Gambar terlalu besar'); }
   async function paste() {
     if (!S) return say('Pilih gambar dulu.');
-    try { say('Mengirim…'); const b = await enc(); await wall.submit('sticker', boxOf(S), b); await wall.sync(); say('Tertempel ✔'); setTimeout(close, 700); }
+    try { say('Mengirim…'); const b = await enc(); const bx = boxOf(S), j = await wall.submit('sticker', bx, b); if (wall.addLocal && j && j.id) await wall.addLocal({ id: j.id, seq: j.seq, kind: 'sticker', x: bx.x, y: bx.y, w: bx.w, h: bx.h, rot: bx.rot }, b); if (wall.sync) await wall.sync(true); say(j && j.status === 'pending' ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔'); setTimeout(close, 900); }
     catch (e) { say(e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : '')); }
   }
   function ui() {
-    bar.innerHTML = ''; const add = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'background:#333;color:#fff;border:1px solid #555;border-radius:8px;padding:10px 12px;margin:2px'; b.onclick = f; bar.append(b); };
-    add('Pilih gambar', () => file.click());
-    if (S) { add('＋', () => { S.w *= 1.15; S.h *= 1.15; }); add('－', () => { S.w /= 1.15; S.h /= 1.15; }); add('⟲', () => S.rot -= 15); add('⟳', () => S.rot += 15); add('TEMPEL', paste); }
-    add('TUTUP', close);
+    bar.innerHTML = ''; const ic = d => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+    const add = (h, f, cls = '') => { const b = document.createElement('button'); b.className = 'gx-b ' + cls; b.innerHTML = h; b.onclick = f; bar.append(b); return b; };
+    add(ic('<path d="M6 6l12 12M18 6L6 18"/>'), close);
+    add(ic('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/>') + '<span>Gambar</span>', () => file.click());
+    if (S) { add(ic('<path d="M12 5v14M5 12h14"/>'), () => { S.w *= 1.15; S.h *= 1.15; }); add(ic('<path d="M5 12h14"/>'), () => { S.w /= 1.15; S.h /= 1.15; });
+      add(ic('<path d="M4 12a8 8 0 108-8M4 4v5h5"/>'), () => S.rot -= 15); add(ic('<path d="M20 12a8 8 0 11-8-8M20 4v5h-5"/>'), () => S.rot += 15); }
+    bar.append(Object.assign(document.createElement('span'), { className: 'gx-sp' }));
+    if (S) add(ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>') + '<span>TEMPEL</span>', paste, 'ok');
   }
   say('Pilih gambar stiker (PNG/JPG/WEBP).'); ui(); render();
 }

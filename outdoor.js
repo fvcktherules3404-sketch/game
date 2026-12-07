@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, BRUSH, alphaOf, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=1';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -199,12 +199,13 @@ export function createExt(c) {
   const mark = new T.Mesh(new T.PlaneGeometry(.5, .5), basic({ color: 0xe8ff3a })); mark.rotation.y = Math.PI; mark.visible = false; outG.add(mark);        // penanda bidikan penalti (menghadap utara = kamera)
   // ---------- SEMUA TEMBOK LUAR BISA DILUKIS (kecuali lapangan, rumah poster, kafe): lapisan lukisan tersimpan + draf semprot ----------
   const D_BASE = 128, D_DRAFT = 96;                                                                           // piksel per meter tekstur layar (tembok asli 170,7)
-  SURFS.forEach(sf => { sf.wall = c.wallApi ? c.wallApi(sf.id) : null; sf.base = null; sf.dirty = true; sf.last = 0; if (sf.wall) sf.wall.onChange(() => { sf.dirty = true; }); });
+  let wallWarned = false; const warnWall = (m, id) => { if (wallWarned) return; wallWarned = true; c.toast(/404/.test(m) ? 'Server dinding belum punya "' + id + '" - deploy ulang Worker fvck-wall' : 'Server dinding tak terjangkau - grafiti & stiker belum terlihat pemain lain'); };
+  SURFS.forEach(sf => { sf.wall = c.wallApi ? c.wallApi(sf.id) : null; sf.base = null; sf.dirty = true; sf.last = 0; if (sf.wall) { sf.wall.onChange(() => { sf.dirty = true; }); if (sf.wall.onError) sf.wall.onError(m => warnWall(m, sf.id)); } });
   function surfTiles(sf, layer) {                       // potongan <=12 m berupa bidang transparan di depan tembok (layer 0 = lukisan tersimpan, 1 = draf)
     const D = layer ? D_DRAFT : D_BASE, list = [], th = Math.atan2(sf.nx, sf.nz);
     for (let s0 = 0; s0 < sf.len - .01; s0 += 12) {
       const seg = Math.min(12, sf.len - s0), cw = Math.max(2, Math.round(seg * D)), ch = Math.max(2, Math.round(sf.h * D)), cv = mkCv(cw, ch), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4;
-      const m = new T.Mesh(new T.PlaneGeometry(seg, sf.h), basic({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - layer, polygonOffsetUnits: -2 - layer })), sc = s0 + seg / 2, off = layer ? .03 : .015;
+      const m = new T.Mesh(new T.PlaneGeometry(seg, sf.h), basic({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - layer * 4, polygonOffsetUnits: -2 - layer * 4 })), sc = s0 + seg / 2, off = layer ? .03 : .015; m.renderOrder = 3 + layer;
       m.rotation.y = th; m.position.set(sf.ox + sf.ux * sc + sf.nx * off, sf.h / 2, sf.oz + sf.uz * sc + sf.nz * off); outG.add(m);
       list.push({ cv, ctx: cv.getContext('2d'), tx, mesh: m, s0, seg, wx0: s0 * PPM, ww: seg * PPM, cw, ch, dirty: false });
     }
@@ -222,7 +223,7 @@ export function createExt(c) {
     const g = new T.Group(), o = { b, wall: c.wallApi ? c.wallApi(b.id) : null, dirty: true, last: 0, cv: null, tx: null };
     [-.55, .55].forEach(dx => cyl(.04, .04, 2.7, 0x2b2b2b, dx, 1.35, -.08, g, 8)); box(1.36, 1.96, .08, 0x1b1b1e, 0, 1.55, 0, g);
     o.panel = new T.Mesh(new T.PlaneGeometry(1.2, 1.8), basic({ color: 0xc9ced3 })); o.panel.position.set(0, 1.55, .05); g.add(o.panel); sign('STIKER AREA', 1.36, .3, 0, 2.7, .02, '#111', '#e8ff3a', g);
-    g.position.set(b.x, 0, b.z); g.rotation.y = b.face === 'n' ? Math.PI : 0; outG.add(g); solidBox(b.x - .72, b.z - .25, b.x + .72, b.z + .25); if (o.wall) o.wall.onChange(() => { o.dirty = true; }); return o; });
+    g.position.set(b.x, 0, b.z); g.rotation.y = b.face === 'n' ? Math.PI : 0; outG.add(g); solidBox(b.x - .72, b.z - .25, b.x + .72, b.z + .25); if (o.wall) { o.wall.onChange(() => { o.dirty = true; }); if (o.wall.onError) o.wall.onError(m => warnWall(m, b.id)); } return o; });
   function paintBoard(o) {
     const n = o.wall && o.wall.pieces ? o.wall.pieces.length : 0; if (!n && !o.cv) return;
     if (!o.cv) { o.cv = mkCv(512, 768); o.tx = new T.CanvasTexture(o.cv); o.tx.colorSpace = T.SRGBColorSpace; o.panel.material = basic({ map: o.tx }); }
@@ -242,9 +243,17 @@ export function createExt(c) {
     ext.cross(() => {
       if (sp) return; const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), dx = pl.x - sf.ox, dz = pl.z - sf.oz;
       const s = clamp(dx * sf.ux + dz * sf.uz, .6, sf.len - .6), d = clamp(dx * sf.nx + dz * sf.nz, 1.3, 3), draft = surfTiles(sf, 1), k = D_DRAFT / PPM;
-      const sink = { reset() { draft.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); t.dirty = true; }); },
-        dab(arr, stk) { draft.forEach(t => { let any = false; const g = t.ctx; for (let i = 0; i < arr.length; i += 3) { const x = arr[i]; if (x < t.wx0 - 4 || x > t.wx0 + t.ww + 4) continue;
-          if (!any) { g.setTransform(k, 0, 0, k, -t.wx0 * k, 0); g.fillStyle = stk.color; g.globalAlpha = alphaOf(stk); any = true; } g.beginPath(); g.arc(x, arr[i + 1], arr[i + 2], 0, 6.283); g.fill(); } if (any) { g.globalAlpha = 1; t.dirty = true; } }); } };
+      const snaps = [], tileDraw = (t, fn) => { const g = t.ctx; g.save(); g.setTransform(k, 0, 0, k, -t.wx0 * k, 0); fn(g); g.restore(); t.dirty = true; };
+      const sink = {
+        reset() { draft.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); t.dirty = true; }); },
+        begin(stk) { if (TOOLS[stk.tool].kind !== 'spray') draft.forEach((t, i) => { const b = snaps[i] && snaps[i].width === t.cw ? snaps[i] : (snaps[i] = mkCv(t.cw, t.ch)), g = b.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); g.drawImage(t.cv, 0, 0); }); },   // salinan draf sebelum goresan (alat jalur digambar ulang utuh tiap gerak = opasitas rata)
+        seg(stk, from) {
+          const spray = TOOLS[stk.tool].kind === 'spray', m = stk.size + 4; let a = 1e9, b = -1e9; const lo = spray ? from : 0; for (let i = lo; i < stk.pts.length; i++) { const x = stk.pts[i][0]; if (x < a) a = x; if (x > b) b = x; }
+          draft.forEach((t, i) => { if (b < t.wx0 - m || a > t.wx0 + t.ww + m) return;
+            if (spray) tileDraw(t, g => drawStroke(g, stk, from));
+            else { const g = t.ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); if (snaps[i]) g.drawImage(snaps[i], 0, 0); tileDraw(t, g2 => drawStroke(g2, stk, 0)); } });
+        },
+        full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); } };
       const ctl = createSpray({ W: sf.W, H: sf.H, wall: sf.wall, sink }), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
       const can = new T.Group(); cyl(.035, .035, .17, 0xd8282b, 0, 0, 0, can, 12).rotation.x = Math.PI / 2; cyl(.03, .03, .045, 0x2b2b2b, 0, 0, .1, can, 12).rotation.x = Math.PI / 2; box(.02, .02, .03, 0xdddddd, 0, 0, .13, can); can.visible = false; outG.add(can);
@@ -308,7 +317,7 @@ export function createExt(c) {
   function paintGlass() {
     if (!gcv) { gcv = mkCv(1024, 1536); gtx = new T.CanvasTexture(gcv); gtx.colorSpace = T.SRGBColorSpace; gtx.anisotropy = 4; glass.material = basic({ map: gtx, transparent: true }); }
     const g = gcv.getContext('2d'); g.clearRect(0, 0, 1024, 1536); g.fillStyle = 'rgba(190,225,235,.5)'; g.fillRect(0, 0, 1024, 1536); if (sWall) sWall.drawInto(g, 0, 0, 1024, 1536, 1024, 1536); gtx.needsUpdate = true; }
-  if (sWall) sWall.onChange(() => { dirtyS = true; });
+  if (sWall) { sWall.onChange(() => { dirtyS = true; }); if (sWall.onError) sWall.onError(m => warnWall(m, 'sticker')); }
   // bayangan bulat di bawah karakter
   const blob = new T.Mesh(new T.CircleGeometry(.5, 20), basic({ color: 0x000000, transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); blob.rotation.x = -Math.PI / 2; scene.add(blob);
   // ---------- peralihan: CROSS-DISSOLVE (tanpa layar hitam) ----------
@@ -420,7 +429,7 @@ export function createExt(c) {
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
   if (c.cv && c.cv.addEventListener) {
-    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { const h = sprayHit(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ctl.begin(h.px, h.py); } return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
+    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sprayHit(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ctl.begin(h.px, h.py); } return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
     c.cv.addEventListener('pointermove', e => { if (sp) { if (e.pointerId === sp.pid) { const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
     const up = e => { if (sp) { if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { pen.drag = null; shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
@@ -488,7 +497,7 @@ export function createExt(c) {
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
       sp.acc += dt; if (sp.acc > .033) { sp.acc = 0; sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } }); }     // unggah draf maks ~30x/dtk
       const h = sp.hit; sp.ring.visible = sp.can.visible = !!h;
-      if (h) { const r = BRUSH[sp.ctl.cap].r / PPM * 1.7, rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
+      if (h) { const r = Math.max(.02, sp.ctl.size / 2 / PPM), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
         sp.can.position.set(cam.position.x + f[0] * .6 + rg[0] * .1, 1.6 + f[1] * .6 - .12, cam.position.z + f[2] * .6 + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); }
       c.renderer.clear(); c.renderer.render(scene, cam); return;
     }
