@@ -1,7 +1,7 @@
 // tryon.js v4 - coba kaos di cermin. UI elegan: SEMUA ikon di bilah atas (menggantikan tombol HUD atas), foto kaos di bawah bilah,
 // panah kiri/kanan di sisi layar, kamera otomatis TAMPAK DEPAN karakter.
 // Dipasang dari game.js: ext.tryOn = createTryOn({THREE, camera, getPM, getPl, S, colorOf, AR, rp, esc, openProduct, setPaused, toast})
-import { GX_CSS } from './spray.js?v=2';
+import { GX_CSS } from './spray.js?v=3';
 export const TABS = [['all', 'Semua'], ['pre', 'Pre Order'], ['ready', 'Ready'], ['sold', 'Sold']];
 const COLLAR = .35, PRINT_TOP = -.15;                               // setengah tinggi badan kapsul (.17 + .36/2); jarak cetakan dari kerah
 export const filterProducts = (list, tab) => (list || []).filter(p => tab === 'all' || (p.badge || '').toLowerCase() === tab);
@@ -48,7 +48,7 @@ export function createTryOn(c) {
     c.camera.position.set(pl.x + f[0] * 2.4, 1.15, pl.z + f[1] * 2.4); c.camera.lookAt(pl.x, 1.0, pl.z);
   }
   T.open = function () {
-    if (T.active) return; T.active = true; css(); (document.body.classList && document.body.classList.add('tryon', 'gx')); c.setPaused(true); const pl = c.getPl(); saved = { ry: pl.ry, col: c.getPM().g.children[0].material.color.clone() };
+    if (T.active) return; T.active = true; css(); (document.body.classList && document.body.classList.add('tryon', 'gxon')); c.setPaused(true); const pl = c.getPl(); saved = { ry: pl.ry, col: c.getPM().g.children[0].material.color.clone() };
     root = el('div', 'gx');
     const bar = el('div', 'gx-top'); root.tabs = el('div', 'tx-tabs');
     bar.append(el('button', 'gx-b', IC('<path d="M6 6l12 12M18 6L6 18"/>'), () => T.close()), root.tabs,
@@ -62,7 +62,7 @@ export function createTryOn(c) {
   T.update = () => { if (T.active) frontCam(); };
   T.close = function (now) {                                    // now=true: tutup seketika (mis. menuju halaman produk); selain itu cross-dissolve halus kembali ke kamera biasa
     if (!T.active || T.closing) return; T.closing = true; root.remove();
-    const fin = () => { T.active = false; T.closing = false; (document.body.classList && document.body.classList.remove('tryon', 'gx')); clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); c.setPaused(false); };
+    const fin = () => { T.active = false; T.closing = false; (document.body.classList && document.body.classList.remove('tryon', 'gxon')); clearDecal(); c.getPM().g.children[0].material.color.copy(saved.col); c.setPaused(false); };
     if (!now && c.cross) c.cross(fin, { dur: 650, zoom: .03 }); else fin();
   };
   return T;

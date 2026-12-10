@@ -90,7 +90,7 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
 }
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
 export function createSpray(o) {
-  const S = { tool: 'pilox', color: '#e0201b', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
+  const S = { mode: 'pen', tool: 'pilox', color: '#e0201b', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
   Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; });
   try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx')) || 'null'); if (sv) {
     if (TOOLS[sv.tool]) S.tool = sv.tool; if (normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.stab;
@@ -143,14 +143,14 @@ const ICON = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 010 10h-3" transform="translate(0 -3)"/>',
   redo: '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 000 10h3" transform="translate(0 -3)"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   pilox: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M12 3v3"/><path d="M17 4l2-1M18 7h3M17 10l2 1"/>', kuas: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 7 0 8-3 1-2 0-4-2-5z"/>',
-  pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>'
+  pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', hand: '<path d="M8 13V6.5a1.5 1.5 0 013 0V11M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6.5a1.5 1.5 0 013 0V13M17 10a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-4.7-2.3L4.5 14.5a1.6 1.6 0 012.4-2.1L8 13.6"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>'
 };
 const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
-export const GX_CSS = `body.gx .hud-top{display:none!important}
+export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx{position:fixed;inset:0;z-index:55;pointer-events:none;font:13px/1.2 system-ui,-apple-system,sans-serif;color:#f4f4ee;-webkit-user-select:none;user-select:none}
 .gx *{box-sizing:border-box}
-.gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:6px;padding:6px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
-.gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 10px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:600 12px system-ui;cursor:pointer}
+.gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:4px;padding:6px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:38px;height:40px;padding:0 8px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:600 12px system-ui;cursor:pointer}
 .gx-b:active{background:rgba(255,255,255,.2)}.gx-b[disabled]{opacity:.3}.gx-b.on{background:rgba(232,255,58,.18);box-shadow:inset 0 0 0 1.5px #e8ff3a}
 .gx-b.ok{background:#e8ff3a;color:#111;padding:0 14px;font-weight:800;letter-spacing:.3px}.gx-b.warn{background:#e0201b}
 .gx-sp{flex:1}.gx-sw{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0008}
@@ -168,7 +168,7 @@ export const GX_CSS = `body.gx .hud-top{display:none!important}
 .gx-hex{display:flex;align-items:center;gap:8px;margin-top:4px}.gx-hex input[type=text]{flex:1;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font:600 15px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}`;
 export function sprayBar(S, o) {                         // o: {onPaste, onClose, onChange, closeArmed}
   if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = GX_CSS; ((document.head || document.body).appendChild(st)); }
-  if (document.body.classList) document.body.classList.add('gx');
+  if (document.body.classList) document.body.classList.add('gxon');
   const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
   top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
   let open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
@@ -179,10 +179,11 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     const close = mk('button', 'gx-b' + (o.closeArmed ? ' warn' : ''), svg('x'), () => o.onClose && o.onClose()); close.title = o.closeArmed ? 'Buang & keluar' : 'Selesai';
     const un = mk('button', 'gx-b', svg('undo'), () => { if (!S.undo()) say('Tidak ada yang di-undo.'); drawTop(); }), re = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); drawTop(); });
     un.disabled = !S.strokes.length; re.disabled = !S.redo.length;
-    const tool = mk('button', 'gx-b' + (open === 'tool' ? ' on' : ''), svg(S.tool, 20) + '<span>' + TOOLS[S.tool].name + '</span>', () => toggle('tool'));
+    const hand = mk('button', 'gx-b' + (S.mode === 'hand' ? ' on' : ''), svg('hand'), () => { S.end(); S.mode = S.mode === 'hand' ? 'pen' : 'hand'; say(S.mode === 'hand' ? 'Mode tangan: geser jari untuk menoleh & naik-turun' : 'Mode gambar: geser jari untuk melukis'); drawTop(); }); hand.title = 'Tangan: geser kamera';
+    const tool = mk('button', 'gx-b' + (open === 'tool' ? ' on' : ''), svg(S.tool, 22), () => toggle('tool')); tool.title = TOOLS[S.tool].name;
     const col = mk('button', 'gx-b' + (open === 'color' ? ' on' : ''), '<span class="gx-sw" style="background:' + S.color + '"></span>', () => toggle('color')); col.title = 'Warna';
     const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>TEMPEL</span>', async () => { if (S.busy) return; say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
-    top.append(close, un, re, mk('span', 'gx-sp'), tool, col, ok);
+    top.append(close, un, re, hand, mk('span', 'gx-sp'), tool, col, ok);
     if (o.onChange) o.onChange();
   }
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
@@ -237,5 +238,5 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     return { draw };
   }
   drawTop(); document.body.appendChild(el);
-  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { el.remove(); if (document.body.classList) document.body.classList.remove('gx'); clearTimeout(msgT); }, contains: t => el.contains(t) };
+  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { el.remove(); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
 }

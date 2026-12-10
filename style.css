@@ -237,4 +237,4 @@ body.embed #intro .link{display:none!important}
 
 /* coba kaos: joystick, tombol E, dan prompt disembunyikan agar tidak menimpa tombol LEPAS / BELI INI / TUTUP */
 body.tryon #joy, body.tryon #bAct, body.tryon #prompt { display: none !important; }
-body.gx .hud-top { display: none !important; }
+body.gxon .hud-top { display: none !important; }

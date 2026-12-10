@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=2';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=3';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -257,7 +257,7 @@ export function createExt(c) {
       const ctl = createSpray({ W: sf.W, H: sf.H, wall: sf.wall, sink }), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
       const can = new T.Group(); cyl(.035, .035, .17, 0xd8282b, 0, 0, 0, can, 12).rotation.x = Math.PI / 2; cyl(.03, .03, .045, 0x2b2b2b, 0, 0, .1, can, 12).rotation.x = Math.PI / 2; box(.02, .02, .03, 0xdddddd, 0, 0, .13, can); can.visible = false; outG.add(can);
-      PM.g.visible = false; sp = { sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false };
+      PM.g.visible = false; sp = { sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
       pl.ry = Math.atan2(-sf.nx, -sf.nz); if (cm) { cm.yaw = sp.yaw; cm.pitch = sp.pitch; } st.camPos = null; st.fovKick = 6; st.vx = st.vz = 0; pl.moving = false;
       ui.say('Geser jari di tembok untuk menyemprot. Joystick = geser / maju-mundur.'); c.setPrompt('PRESS E · SELESAI');
     }, { dur: 700, zoom: .04 });
@@ -429,9 +429,9 @@ export function createExt(c) {
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
   if (c.cv && c.cv.addEventListener) {
-    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sprayHit(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ctl.begin(h.px, h.py); } return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
-    c.cv.addEventListener('pointermove', e => { if (sp) { if (e.pointerId === sp.pid) { const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
-    const up = e => { if (sp) { if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { pen.drag = null; shoot(); } };
+    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); if (sp.ctl.mode === 'hand') { sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } const h = sprayHit(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ctl.begin(h.px, h.py); } return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
+    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw = clamp(sp.yaw + (e.clientX - sp.look.x) * .006, sp.yaw0 - 1.3, sp.yaw0 + 1.3); sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
+    const up = e => { if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { pen.drag = null; shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
   // ---------- antarmuka ke game.js ----------

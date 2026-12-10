@@ -12,13 +12,13 @@ export function openSticker(o) {
   const wall = o.wall, ov = document.createElement('div');
   ov.style.cssText = 'position:fixed;inset:0;z-index:70;background:#111;color:#fff;font:13px system-ui;touch-action:none';
   if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = '.gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:6px;padding:6px;background:rgba(18,18,20,.82);border:1px solid rgba(255,255,255,.1);border-radius:18px}.gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 10px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:#f4f4ee;font:600 12px system-ui}.gx-b:active{background:rgba(255,255,255,.2)}.gx-b.ok{background:#e8ff3a;color:#111;font-weight:800}.gx-sp{flex:1}'; ((document.head || document.body).appendChild(st)); }
-  if (document.body.classList) document.body.classList.add('gx');
+  if (document.body.classList) document.body.classList.add('gxon');
   ov.innerHTML = '<canvas style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas><div style="position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);max-width:92%;background:#000b;padding:6px 12px;border-radius:999px;font-size:12px;text-align:center;pointer-events:none"></div><div class="gx-top"></div><input type="file" accept="image/*" style="display:none">';
   document.body.append(ov);
   const [v, msg, bar, file] = ov.children, cx = v.getContext('2d'); let alive = true, S = null, view = { s: 1, ox: 0, oy: 0 };
   if (o.setPaused) o.setPaused(true);
   const say = t => msg.textContent = t;
-  function close() { alive = false; ov.remove(); if (document.body.classList) document.body.classList.remove('gx'); if (o.setPaused) o.setPaused(false); if (o.onClose) o.onClose(); }
+  function close() { alive = false; ov.remove(); if (document.body.classList) document.body.classList.remove('gxon'); if (o.setPaused) o.setPaused(false); if (o.onClose) o.onClose(); }
   function layout() { const d = devicePixelRatio || 1, w = v.clientWidth, h = v.clientHeight; if (v.width !== w * d) { v.width = w * d; v.height = h * d; } const topPad = 74, s = Math.min(w / BW, (h - topPad) / BH) * .95; view = { s, ox: (w - BW * s) / 2, oy: topPad + (h - topPad - BH * s) / 2, d }; }
   function render() {
     if (!alive) return; layout(); const { s, ox, oy, d } = view; cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = '#1a1a1a'; cx.fillRect(0, 0, v.width, v.height);
