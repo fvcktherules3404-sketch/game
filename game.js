@@ -2,8 +2,8 @@ import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, 
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=2';
-import { createTryOn } from './tryon.js?v=5';
-import { createExt } from './outdoor.js?v=9';
+import { createTryOn } from './tryon.js?v=6';
+import { createExt } from './outdoor.js?v=11';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
 const $ = s => document.querySelector(s);

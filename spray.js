@@ -32,7 +32,7 @@ const spr = new Map();
 function sprite(color, r) {                                       // stempel bulat lembut (tengah pekat, tepi memudar), di-cache
   r = Math.max(2, Math.round(r)); const key = color + '|' + r; let c = spr.get(key); if (c) return c;
   if (typeof document === 'undefined') return null; c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext && c.getContext('2d'); if (!g || !g.createRadialGradient) return null;
-  const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null; gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.45, `rgba(${R},${G},${B},.7)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
+  const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null; gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.5, `rgba(${R},${G},${B},.9)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
   g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); if (spr.size > 90) spr.clear(); spr.set(key, c); return c;
 }
 export function drawStroke(g, s, from = 0) {
@@ -42,7 +42,7 @@ export function drawStroke(g, s, from = 0) {
     for (let i = from; i < s.pts.length; i++) {
       const p = s.pts[i];
       if (p[2]) { g.globalAlpha = Math.min(1, s.a); g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], Math.max(1.2, s.size * .07), 0, 6.283); g.fill(); continue; }   // tetesan
-      const sp = sprite(s.color, r); g.globalAlpha = Math.min(1, s.a * .34);
+      const sp = sprite(s.color, r); g.globalAlpha = Math.min(1, s.a * .55);
       if (sp) g.drawImage(sp, p[0] - rr, p[1] - rr, rr * 2, rr * 2); else { g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], r * .8, 0, 6.283); g.fill(); }
       g.globalAlpha = Math.min(1, s.a * .8); g.fillStyle = s.color;                      // percikan kecil di tepi
       for (let k = 0; k < 3; k++) { const an = hash(s.seed, i, k) * 6.283, d = (.55 + hash(s.seed, i, k + 9) * .7) * r, q = .7 + hash(s.seed, i, k + 19) * 1.5; g.beginPath(); g.arc(p[0] + Math.cos(an) * d, p[1] + Math.sin(an) * d, q, 0, 6.283); g.fill(); }
@@ -90,13 +90,13 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
 }
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
 export function createSpray(o) {
-  const S = { mode: 'pen', tool: 'pilox', color: '#e0201b', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
+  const S = { mode: 'pen', tool: 'pilox', color: '#e8ff3a', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
   Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; });
-  try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx')) || 'null'); if (sv) {
+  try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx2')) || 'null'); if (sv) {
     if (TOOLS[sv.tool]) S.tool = sv.tool; if (normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.stab;
     Object.keys(TOOLS).forEach(k => { const v = sv.sizes && sv.sizes[k]; if (v >= TOOLS[k].min && v <= TOOLS[k].max) S.sizes[k] = v; }); if (Array.isArray(sv.recent)) S.recent = sv.recent.map(normHex).filter(Boolean).slice(0, 10); } } catch (e) { }
   S.size = S.sizes[S.tool];
-  S.save = () => { try { localStorage.setItem('fvck.gx', JSON.stringify({ tool: S.tool, color: S.color, alpha: S.alpha, stab: S.stab, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
+  S.save = () => { try { localStorage.setItem('fvck.gx2', JSON.stringify({ tool: S.tool, color: S.color, alpha: S.alpha, stab: S.stab, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
   S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[t]; S.save(); };
   S.setSize = v => { const T = TOOLS[S.tool]; S.size = Math.max(T.min, Math.min(T.max, Math.round(v))); S.sizes[S.tool] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
@@ -105,7 +105,7 @@ export function createSpray(o) {
   const push = (x, y, f = 0) => S.cur.pts.push([x, y, f]);
   const lineTo = (x, y) => {
     const c = S.cur, l = c.pts[c.pts.length - 1], d = Math.hypot(x - l[0], y - l[1]), from = c.pts.length;
-    if (c.tool === 'pilox') { const st = Math.max(2, c.size * .16), n = Math.floor(d / st); for (let i = 1; i <= n; i++) push(l[0] + (x - l[0]) / d * st * i, l[1] + (y - l[1]) / d * st * i); }
+    if (c.tool === 'pilox') { const st = Math.max(2, c.size * .12), n = Math.floor(d / st); for (let i = 1; i <= n; i++) push(l[0] + (x - l[0]) / d * st * i, l[1] + (y - l[1]) / d * st * i); }
     else if (d >= 1.5) push(x, y);
     if (c.pts.length > from) o.sink.seg(c, from);
   };
@@ -128,12 +128,12 @@ export function createSpray(o) {
   S.dirty = () => S.strokes.length > 0;
   S.paste = async () => {                               // kirim ke server (maks 3 potong lebar); lukisan langsung tampil lokal, lalu draf dikosongkan
     S.end(); const b = strokeBox(S.strokes, W, H); if (!b) return 'Belum ada gambar.'; const parts = splitBox(b); if (!parts) return 'Terlalu lebar (maks 3 potong).';
-    S.busy = true; let pending = false;
+    S.busy = true; let pending = false; const mine = [];
     try {
-      for (const p of parts) { const blob = await toBlob(S.strokes, p), j = await o.wall.submit('graffiti', p, blob); if (j && j.status === 'pending') pending = true; if (o.wall.addLocal && j && j.id) await o.wall.addLocal({ id: j.id, seq: j.seq, kind: 'graffiti', x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blob); }
+      for (const p of parts) { const blob = await toBlob(S.strokes, p), j = await o.wall.submit('graffiti', p, blob); if (j && j.status === 'pending') pending = true; if (j && j.id) mine.push(j.id); if (o.wall.addLocal && j && j.id) await o.wall.addLocal({ id: j.id, seq: j.seq, kind: 'graffiti', x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blob); }
       if (o.wall.sync) await o.wall.sync(true);
-      const t0 = Date.now(); while (Date.now() - t0 < 3000 && (o.wall.pieces || []).some(q => !(o.wall.imgs && o.wall.imgs.get(q.id)))) await new Promise(r => setTimeout(r, 120));   // tunggu gambar baru termuat agar tak berkedip
-      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔';
+      const t0 = Date.now(); while (Date.now() - t0 < 2500 && mine.some(id => !(o.wall.imgs && o.wall.imgs.get(id)))) await new Promise(r => setTimeout(r, 100));   // tunggu gambar baru termuat agar tak berkedip
+      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
     } catch (e) { return e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : ''); } finally { S.busy = false; }
   };
   return S;

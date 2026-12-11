@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=3';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=4';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -146,20 +146,20 @@ export function createExt(c) {
   const PH = 4.6;
   wall(W.L - .5, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.S, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.N, W.L, W.S, PH);
   // ---------- TOKO (tampak luar): utara = tembok belakang + pintu, timur = tampak samping, barat = dinding lapangan ----------
-  const SW = STORE.x1 - STORE.x0, SD = STORE.z1 - STORE.z0, DZ = STORE.z0, PPM = 100;
-  const northFace = tex(Math.round(SW * PPM), Math.round(STORE.h * PPM), (g, W2, H2) => {                      // dilihat dari utara: kiri gambar = x timur
+  const SW = STORE.x1 - STORE.x0, SD = STORE.z1 - STORE.z0, DZ = STORE.z0, FPM = 100;
+  const northFace = tex(Math.round(SW * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                      // dilihat dari utara: kiri gambar = x timur
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
     for (let n = 0; n < 700; n++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${rnd() * .05})`; g.fillRect(rnd() * W2, rnd() * H2, 3, 3); }
-    const dx = (STORE.x1 - DOOR_X) * PPM; g.fillStyle = '#17171a'; g.fillRect(dx - 100, H2 - 280, 200, 280);                                    // ceruk pintu baja (sumbu = DOOR_X)
+    const dx = (STORE.x1 - DOOR_X) * FPM; g.fillStyle = '#17171a'; g.fillRect(dx - 100, H2 - 280, 200, 280);                                    // ceruk pintu baja (sumbu = DOOR_X)
     g.fillStyle = '#fff3c4'; g.fillRect(dx - 12, H2 - 330, 24, 10);
     [250, 1300].forEach(x => { g.fillStyle = '#9a9a9a'; g.fillRect(x, 0, 14, H2); g.fillStyle = '#7a7a7a'; g.fillRect(x - 4, 150, 22, 6); g.fillRect(x - 4, 300, 22, 6); });   // pipa air
     g.fillStyle = '#c8c4bc'; g.fillRect(470, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(480, 130 + i * 13, 130, 6); g.fillStyle = '#c8c4bc'; g.fillRect(1000, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(1010, 130 + i * 13, 130, 6); });
-  const eastFace = tex(Math.round(SD * PPM), Math.round(STORE.h * PPM), (g, W2, H2) => {                         // dilihat dari timur: kiri gambar = selatan
+  const eastFace = tex(Math.round(SD * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                         // dilihat dari timur: kiri gambar = selatan
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
     g.fillStyle = '#111114'; g.fillRect(0, 0, W2, 120); g.fillStyle = '#e8ff3a'; g.fillRect(0, 120, W2, 5); txt(g, 'FVCKTHERULES', W2 / 2, 56, 84, '#e8ff3a');
     g.fillStyle = '#c8c4bc'; g.fillRect(690, 200, 130, 80); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 5; i++) g.fillRect(698, 208 + i * 13, 114, 6);
     g.fillStyle = '#34343a'; g.fillRect(0, H2 - 36, W2, 36); });
-  const westFace = tex(Math.round(SD * PPM), Math.round(STORE.h * PPM), (g, W2, H2) => {                          // dilihat dari barat: kiri gambar = utara. Dinding pantul lapangan
+  const westFace = tex(Math.round(SD * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                          // dilihat dari barat: kiri gambar = utara. Dinding pantul lapangan
     for (let r = 0; r < 15; r++) for (let x = -60; x < W2 + 60; x += 60) { g.fillStyle = `hsl(${10 + rnd() * 8},${40 + rnd() * 12}%,${40 + rnd() * 10}%)`; g.fillRect(x + (r % 2) * 30 + 2, r * 30 + 2, 56, 26); }
     g.fillStyle = '#17171a'; g.fillRect(0, H2 - 110, W2, 110); g.fillStyle = '#e8ff3a'; g.fillRect(0, H2 - 116, W2, 6);
     for (let i = 0; i < 25; i++) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(i * 60, H2 - 110, 3, 110); } });
@@ -496,6 +496,7 @@ export function createExt(c) {
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
       sp.acc += dt; if (sp.acc > .033) { sp.acc = 0; sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } }); }     // unggah draf maks ~30x/dtk
+      { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = sp.can.visible = !!h;
       if (h) { const r = Math.max(.02, sp.ctl.size / 2 / PPM), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
         sp.can.position.set(cam.position.x + f[0] * .6 + rg[0] * .1, 1.6 + f[1] * .6 - .12, cam.position.z + f[2] * .6 + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); }
