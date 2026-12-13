@@ -1,0 +1,3 @@
+FVCKTHERULES GitHub write/read test
+Created by ChatGPT to verify repository access.
+Temporary test file; deleted after verification.
