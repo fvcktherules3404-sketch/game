@@ -224,9 +224,9 @@ export function createExt(c) {
   const freeTiles = list => (list || []).forEach(t => { if (outG.remove) outG.remove(t.mesh); if (t.mesh.geometry && t.mesh.geometry.dispose) t.mesh.geometry.dispose(); if (t.tx.dispose) t.tx.dispose(); t.cv.width = t.cv.height = 1; });
   function paintSurf(sf) {
     const n = sf.wall && sf.wall.pieces ? sf.wall.pieces.length : 0;
-    if (!n && !sf.base) return;                          // belum ada lukisan: tak perlu kanvas (hemat memori)
+    if (!n && !sf.base && !(sf.wall && sf.wall.live)) return;                          // belum ada lukisan: tak perlu kanvas (hemat memori)
     if (!sf.base) sf.base = surfTiles(sf, 0);
-    sf.base.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); if (n) sf.wall.drawInto(t.ctx, t.wx0, 0, t.ww, sf.h * PPM, t.cw, t.ch); t.tx.needsUpdate = true; });
+    sf.base.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); if (n || (sf.wall && sf.wall.live)) sf.wall.drawInto(t.ctx, t.wx0, 0, t.ww, sf.h * PPM, t.cw, t.ch); t.tx.needsUpdate = true; });
   }
   // ---------- AREA STIKER: papan berdiri di tempat terbuka; stiker ditempel dengan editor stiker ----------
   const boardObjs = BOARDS.map(b => {
@@ -242,7 +242,7 @@ export function createExt(c) {
   const allWalls = () => SURFS.map(w => w.wall).concat(boardObjs.map(o => o.wall)).filter(Boolean);
   function paintSome() {                                // satu tembok/papan per frame, maks tiap 0,5 dtk (hindari lonjakan)
     if (st.zone !== 'out') return; const now = performance.now();
-    for (const sf of SURFS) if (sf.dirty && now - sf.last > 500) { sf.dirty = false; sf.last = now; paintSurf(sf); return; }
+    for (const sf of SURFS) if (sf.dirty && now - sf.last > (sf.wall && sf.wall.live ? 200 : 500)) { sf.dirty = false; sf.last = now; paintSurf(sf); return; }
     for (const o of boardObjs) if (o.dirty && now - o.last > 500) { o.dirty = false; o.last = now; paintBoard(o); return; }
   }
   const surfPos = (sf, s, d) => [sf.ox + sf.ux * s + sf.nx * d, sf.oz + sf.uz * s + sf.nz * d];

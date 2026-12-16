@@ -3,11 +3,12 @@ import { initPhone } from './phone.js?v=20261061';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
-import { createWall } from './wall.js?v=3';
+import { createWall } from './wall.js?v=4';
 import { createTryOn } from './tryon.js?v=32';
-import { createExt } from './outdoor.js?v=40';
+import { createExt } from './outdoor.js?v=41';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=4';
+import { createMP } from './mp.js?v=1';
 import { createMusic } from './music.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
@@ -757,7 +758,16 @@ function initExt() {
     ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
+let mp = null, mpT = 0;
+const peerModel = async () => { const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'); return wrapGLB(await new GLTFLoader().loadAsync(PLAYER_GLB.url + '?v=' + PLAYER_GLB.v)); };
+function mpTick(ts) {
+  if (!started) return;
+  if (!mp) mp = createMP({ getExt: () => ext, anim: animHuman, loadModel: peerModel, makeBlock: () => makeHuman({ top: 0xe8e8e8, pants: 0x5d7fa6, shoes: 0x2f3fb5, mask: true }),
+    getState: () => ({ started, x: pl.x, z: pl.z, ry: pl.ry, moving: pl.moving, zone: ext && ext.active ? 1 : 0 }), getScene: z => (z ? ext && ext.scene : scene) });
+  mp.tick(Math.min(.1, (ts - mpT) / 1000)); mpT = ts;
+}
 function frame(ts) {
+  try { mpTick(ts); } catch (e) { console.warn('multiplayer', e); }
   requestAnimationFrame(frame);
   if (document.hidden) { lastT = ts; return; }
   if (ts - lastR < 10.5) return;                      // layar 120Hz → render ~60fps (hemat baterai, HP tidak panas)

@@ -53,6 +53,7 @@ export function createWall(id, api = WALL_API) {
       if (p.rot) ctx.rotate(p.rot * Math.PI / 180);
       ctx.drawImage(im, -p.w * sx / 2, -p.h * sy / 2, p.w * sx, p.h * sy); ctx.restore();
     }
+    if (w.live && ctx.setTransform) { ctx.save(); ctx.setTransform(sx, 0, 0, sy, -wx0 * sx, -wy0 * sy); w.live(ctx); ctx.restore(); }   // goresan pemain lain (multiplayer)
     if (w.preview && ctx.setTransform) { ctx.save(); ctx.setTransform(sx, 0, 0, sy, -wx0 * sx, -wy0 * sy); w.preview(ctx); ctx.restore(); }   // sapuan penghapus yang belum ditempel
   };
   w.touch = emit;
