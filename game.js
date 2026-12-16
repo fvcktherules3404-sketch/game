@@ -2,7 +2,7 @@ import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, 
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=2';
-import { createTryOn } from './tryon.js?v=6';
+import { createTryOn } from './tryon.js?v=7';
 import { createExt } from './outdoor.js?v=11';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
@@ -273,9 +273,47 @@ function makeHuman(o) {
   return { g, L: leg(-1), R: leg(1), aL: arm(-1), aR: arm(1) };
 }
 function animHuman(h, w, moving) {
+  if (h.glb) {                                                   // karakter GLB: klip Walk dipindai mengikuti fase langkah (w), Idle berjalan sendiri
+    const now = performance.now() / 1000, dt = Math.min(.1, h._t ? now - h._t : 0); h._t = now;
+    h.blend += ((moving ? 1 : 0) - h.blend) * Math.min(1, dt * 9); if (!moving && h.blend < .002) h.blend = 0;
+    h.walk.time = (((w / (Math.PI * 2)) % 1) + 1) % 1 * h.walkD; h.idle.time = now % h.idleD;
+    h.walk.setEffectiveWeight(h.blend); h.idle.setEffectiveWeight(1 - h.blend); h.mixer.update(0);
+    h.g.updateMatrixWorld(true);                                 // jangkar kaos (coba kaos / cetakan desain) mengikuti tulang dada
+    h.proxy.matrix.copy(h.g.matrixWorld).invert().multiply(h.chest.matrixWorld).multiply(h.off); h.proxy.updateMatrixWorld(true);
+    return;
+  }
   const s = moving ? Math.sin(w) * .7 : 0;
   h.L.rotation.x = s; h.R.rotation.x = -s; h.aL.rotation.x = -s * .8; h.aR.rotation.x = s * .8;
   h.g.position.y = moving ? Math.abs(Math.sin(w)) * .03 : 0;
+}
+
+/* ---------- KARAKTER GLB (assets/player.glb): rangka tulang + klip "Walk" & "Idle"; kaos bisa diganti lewat tryon.js ---------- */
+/* Syarat tryon.js: PM.g.children[0] = jangkar kaos yang bahan-nya SAMA dengan bahan kaos (warna kaos = material.color), anak-anaknya (cetakan desain) ikut tulang dada. */
+const PLAYER_GLB = { url: 'assets/player.glb', v: 1, timeout: 15000 };
+function wrapGLB(gltf) {
+  const root = gltf.scene, g = new THREE.Group(), tee = root.getObjectByName('Tee'), chest = root.getObjectByName('Chest');
+  if (!tee || !chest) throw new Error('player.glb: simpul "Tee"/"Chest" tidak ada');
+  const aniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
+  root.traverse(o => { if (!o.isMesh) return; o.castShadow = Q > 0; o.frustumCulled = false; const m = o.material; m.metalness = Math.min(m.metalness, .35); ['map', 'normalMap', 'metalnessMap'].forEach(k => { if (m[k]) m[k].anisotropy = aniso; }); });
+  const proxy = new THREE.Mesh(new THREE.BufferGeometry(), tee.material); proxy.frustumCulled = false; proxy.matrixAutoUpdate = false;
+  proxy.userData.chestR = .1625; proxy.userData.printTopY = .13;          // jari-jari dasar silinder cetakan (x skala di bawah) + tinggi tepi atas cetakan dari pusat jangkar (y = 1,22)
+  g.add(proxy); g.add(root); root.updateMatrixWorld(true);
+  const off = chest.matrixWorld.clone().invert().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, 1.22, -.0055), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.024, 0, 0)), new THREE.Vector3(1.114, 1, .775)));
+  const walkC = THREE.AnimationClip.findByName(gltf.animations, 'Walk'), idleC = THREE.AnimationClip.findByName(gltf.animations, 'Idle');
+  const mixer = new THREE.AnimationMixer(root), walk = mixer.clipAction(walkC), idle = mixer.clipAction(idleC); walk.play(); idle.play();
+  const E = () => new THREE.Group();
+  return { g, L: E(), R: E(), aL: E(), aR: E(), glb: true, root, proxy, chest, off, mixer, walk, idle, walkD: walkC.duration, idleD: idleC.duration, blend: 0, _t: 0 };
+}
+async function loadPlayerGLB() {
+  const old = PM, show = () => { if (old && old.g) old.g.children.forEach(c => { c.visible = true; }); };
+  const t = setTimeout(show, PLAYER_GLB.timeout);                                // kalau lambat/gagal: tampilkan tubuh balok bawaan
+  try {
+    const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
+    const H = wrapGLB(await new GLTFLoader().loadAsync(PLAYER_GLB.url + '?v=' + PLAYER_GLB.v)); clearTimeout(t);
+    if (PM !== old) return;                                                      // sudah diganti pihak lain
+    H.g.position.copy(old.g.position); H.g.rotation.y = old.g.rotation.y; H.g.visible = old.g.visible;
+    const par = old.g.parent || scene; par.remove(old.g); par.add(H.g); PM = H;
+  } catch (e) { clearTimeout(t); console.warn('assets/player.glb gagal dimuat, pakai tubuh balok bawaan', e); show(); }
 }
 
 /* ---------- dunia 3D: toko, fasad kaca, jalan, properti ---------- */
@@ -399,6 +437,7 @@ function buildWorld() {
   ballM = new THREE.Mesh(new THREE.SphereGeometry(.28, 18, 14), M({ map: sBall, roughness: .6 })); ballM.castShadow = true; scene.add(ballM);
   /* karakter */
   PM = makeHuman({ top: 0xe8e8e8, pants: 0x5d7fa6, shoes: 0x2f3fb5, mask: true }); scene.add(PM.g);
+  PM.g.children.forEach(c => { c.visible = false; }); loadPlayerGLB();          // tubuh balok disembunyikan sampai karakter GLB siap (atau gagal -> ditampilkan lagi)
   CM = makeHuman({ top: 0x0a0a0a, pants: 0x1a1a1a, shoes: 0x111111, cap: 0x0a0a0a }); CM.g.position.set(5, 0, 2.75); scene.add(CM.g);
   blob = new THREE.Mesh(new THREE.CircleGeometry(.4, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; scene.add(blob);
   /* tangan first-person (menempel kamera) */
@@ -409,9 +448,9 @@ function buildWorld() {
   [-1, 1].forEach(s => {
     const a = new THREE.Group(); a.position.set(.2 * s, -.34, -.2); a.rotation.set(-1.22, 0, -.1 * s); FPI.add(a);
     const part = (geo, mat, y, sx = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.scale.set(sx, 1, sz); a.add(m); return m; };
-    part(new THREE.CapsuleGeometry(.062, .18, 4, 8), hm(0xe8e8e8), .08); part(new THREE.CapsuleGeometry(.05, .14, 4, 8), hm(0xd9b08c), .28);
-    part(new THREE.SphereGeometry(.058, 10, 8), hm(0xd9b08c), .42, 1, .8).scale.y = 1.15;
-    const th = part(new THREE.CapsuleGeometry(.016, .04, 3, 6), hm(0xd9b08c), .4); th.position.x = -.05 * s; th.rotation.z = .6 * s;
+    part(new THREE.CapsuleGeometry(.062, .18, 4, 8), hm(0xcbc8da), .08); part(new THREE.CapsuleGeometry(.05, .14, 4, 8), hm(0xe2b89e), .28);
+    part(new THREE.SphereGeometry(.058, 10, 8), hm(0xe2b89e), .42, 1, .8).scale.y = 1.15;
+    const th = part(new THREE.CapsuleGeometry(.016, .04, 3, 6), hm(0xe2b89e), .4); th.position.x = -.05 * s; th.rotation.z = .6 * s;
   });
   FPH.visible = false;
   placeMirror(MIRI); bakeStatic();

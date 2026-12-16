@@ -32,9 +32,9 @@ export function createTryOn(c) {
     body.material.color.set(c.colorOf(p));
     const url = p.design; if (!url) return;                       // hanya desain cetak (foto produk berlatar tidak ditempel)
     const im = c.AR[url] || own[url]; if (!im) { loadDesign(url, () => { if (T.active && list[idx] === p) wear(p); }); return; }
-    const { w, h } = decalSize(im), R = .1765, th = w / R, tex = new THREE.Texture(im); tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
+    const { w, h } = decalSize(im), R = body.userData.chestR || .1765, th = w / R, tex = new THREE.Texture(im); tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
     decal = new THREE.Mesh(new THREE.CylinderGeometry(R, R, h, 16, 1, true, -th / 2, th), new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .02, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.FrontSide }));
-    decal.position.y = COLLAR + PRINT_TOP - h / 2; body.add(decal);   // pusat badan + 0,35 = kerah; PRINT_TOP sama dengan PRINT_TOP di game.js (-0,15)
+    decal.position.y = (body.userData.printTopY !== undefined ? body.userData.printTopY : COLLAR + PRINT_TOP) - h / 2; body.add(decal);   // pusat badan + 0,35 = kerah; PRINT_TOP sama dengan PRINT_TOP di game.js (-0,15)
   }
   function draw() {
     list = filterProducts(c.S.products, tab); if (idx >= list.length) idx = 0;
