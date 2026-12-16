@@ -320,22 +320,24 @@ export function createExt(c) {
     sign('FVCKTHERULES', 3.6, .42, SX - .02, 3.3, cz, '#151515', '#f6f4ee', outG, -Math.PI / 2); sign('POP-UP STORE', 3.2, .42, cx, 3.3, SZ - .02, '#151515', '#f6f4ee', outG, Math.PI);
     box(1.15, 2.15, .06, ink, 18.6, 1.15, EZ - .2); const mir = box(1, 2, .02, 0xaebfd0, 18.6, 1.15, EZ - .24);                     // cermin
     mir.material = basic({ color: 0x9fb4c8 }); sign('CERMIN', .9, .24, 18.6, 2.45, EZ - .18, '#f6f4ee', '#151515', outG, Math.PI); }
-  // rak gantung: PRE ORDER di dinding selatan, READY STOCK di dinding timur
-  const racks = [{ badge: 'pre', label: 'PRE ORDER', n: 5, x: 16.2, z: EZ - .45, ry: Math.PI }, { badge: 'ready', label: 'READY STOCK', n: 6, x: EX - .45, z: 4.4, ry: -Math.PI / 2 }].map(k => {
-    const g = new T.Group(), hang = new T.Group(), len = k.n * .56 + .2; g.position.set(k.x, 0, k.z); g.rotation.y = k.ry; outG.add(g); g.add(hang);
-    box(len, .04, .04, ink, 0, 1.95, 0, g); [-len / 2, len / 2].forEach(x => box(.05, 1.95, .05, ink, x, .98, 0, g)); sign(k.label, 1.5, .26, 0, 2.45, -.1, '#151515', '#f6f4ee', g);
-    const side = Math.abs(Math.sin(k.ry)) > .5, hx = side ? .3 : len / 2, hz = side ? len / 2 : .3; solidBox(k.x - hx, k.z - hz, k.x + hx, k.z + hz);
-    return Object.assign(k, { hang }); });
+  // rak gantung PRE ORDER (dinding selatan) & READY STOCK (dinding timur): hanger + kaos + rel PERSIS seperti indoor (dibangun game.js lewat c.setRack),
+  // jarak antar hanger sama dengan indoor (.8 m). Di sini hanya posisi/arah & papan nama.
+  const SPX = .8, KIT = { pre: { label: 'PRE ORDER', n: 4, x: 16.3, z: EZ - .7, dx: 1, dz: 0, ry: Math.PI }, ready: { label: 'READY STOCK', n: 5, x: EX - .7, z: 4.5, dx: 0, dz: 1, ry: -Math.PI / 2 } };
+  const outPg = new T.Group(); outG.add(outPg); let outHangers = [];
+  Object.values(KIT).forEach(k => {
+    const len = (k.n - 1) * SPX + .95, hx = k.dx ? len / 2 : .42, hz = k.dz ? len / 2 : .42; solidBox(k.x - hx, k.z - hz, k.x + hx, k.z + hz);
+    const g = new T.Group(); g.position.set(k.x, 0, k.z); g.rotation.y = k.ry; outG.add(g); sign(k.label, 1.5, .26, 0, 2.45, -.1, '#151515', '#f6f4ee', g); });
   let rackSig = '';
   function fillRacks() {
-    const all = (c.getProducts && c.getProducts()) || [], sig = all.map(p => p.id + p.badge + (p.design || p.thumb)).join(); if (sig === rackSig) return; rackSig = sig;
-    const teeShape = new T.Shape(); [[-.09, 0], [-.27, -.07], [-.36, -.27], [-.24, -.33], [-.2, -.25], [-.2, -.74], [.2, -.74], [.2, -.25], [.24, -.33], [.36, -.27], [.27, -.07], [.09, 0], [0, -.05]].forEach(([x, y], i) => i ? teeShape.lineTo(x, y) : teeShape.moveTo(x, y));
-    racks.forEach(k => { while (k.hang.children.length) k.hang.remove(k.hang.children[0]);
-      all.filter(p => p.badge === k.badge).slice(0, k.n).forEach((p, i, l) => { const x = (i - (l.length - 1) / 2) * .56;
-        const m = new T.Mesh(new T.ShapeGeometry(teeShape), basic({ color: c.colorOf ? c.colorOf(p) : 0x222222, side: T.DoubleSide })); m.position.set(x, 1.9, .05); k.hang.add(m);
-        const url = p.design || p.thumb; if (!url || typeof Image === 'undefined') return;
-        const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { const t = new T.Texture(im); t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; const r = im.naturalHeight / im.naturalWidth || 1, w = Math.min(.26, .34 / r);
-          const q = new T.Mesh(new T.PlaneGeometry(w, w * r), basic({ map: t, transparent: true, side: T.DoubleSide })); q.position.set(x, 1.68 - w * r / 2, .06); k.hang.add(q); }; im.src = url; }); });
+    const all = (c.getProducts && c.getProducts()) || [], sig = all.map(p => [p.id, p.badge, p.name, (p.colors || [])[0], p.priceN, p.thumb, p.design, p.status].join('|')).join(';'); if (sig === rackSig) return; rackSig = sig;
+    const hs = [], rs = [];
+    Object.entries(KIT).forEach(([badge, k]) => {
+      const part = all.filter(p => p.badge === badge).slice(0, k.n); if (!part.length) return;
+      const span = (part.length - 1) * SPX, len = span + .95, ox = k.x - k.dx * span / 2, oz = k.z - k.dz * span / 2;
+      part.forEach((p, i) => hs.push({ p, x: ox + k.dx * i * SPX, z: oz + k.dz * i * SPX, ry: k.ry, ph: i * 1.7, out: true }));
+      rs.push({ cx: k.x, cz: k.z, sx: k.dx ? len : .05, sz: k.dz ? len : .05, out: true, ends: [[k.x - k.dx * len / 2, k.z - k.dz * len / 2], [k.x + k.dx * len / 2, k.z + k.dz * len / 2]] });
+    });
+    outHangers = hs; if (c.setRack) c.setRack(outPg, hs, rs);
   }
   const tryStall = () => { const run = () => { const pl = c.getPl(); pl.x = 17.6; pl.z = 5.4; pl.ry = Math.PI * 1.25; c.getPM().g.position.set(pl.x, 0, pl.z); c.getPM().g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(['pre', 'ready']); }; ext.cross(run, { dur: 700, zoom: .03 }); };
   // ---------- PAGAR KAWAT ----------
@@ -444,6 +446,7 @@ export function createExt(c) {
   const near = () => { const pl = c.getPl(); let b = null, bd = 1e9; SPOTS.forEach(s => { if ((s.zn || 'out') !== st.zone) return; let d;
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
     if (d < bd) { b = s; bd = d; } });
+    if (st.zone === 'out') outHangers.forEach(h => { const d = Math.hypot(h.x - pl.x, h.z - pl.z); if (d < 1.5 && d < bd) { b = { t: 'PRESS E · ' + String(h.p.name).toUpperCase() + ' · ' + (c.rp ? c.rp(h.p.priceN) : ''), go: () => c.openProduct && c.openProduct(h.p.id) }; bd = d; } });
     if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
       if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name, go: () => startSpray(sf) }; bd = 4; } });
     return b; };

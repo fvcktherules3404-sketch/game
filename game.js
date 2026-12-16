@@ -5,7 +5,7 @@ let pcam = null;
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=3';
 import { createTryOn } from './tryon.js?v=31';
-import { createExt } from './outdoor.js?v=33';
+import { createExt } from './outdoor.js?v=34';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
 import { createMusic } from './music.js?v=1';
@@ -144,6 +144,7 @@ const colorOf = p => { const s = (p.colors && p.colors[0]) || ''; for (const [re
 // kanvas tekstur 256x512: atas 256x256 = desain kaos asli (foto produk tanpa latar), kiri-bawah 192x192 = tag, kotak kecil = warna kain polos
 const SC = 1.3, TW = 256, TH = 512, TAGW = 192;
 let hGroups = [], hl = null, hSig = '', HGEO = null, photoBusy = 0, lastHot = null;
+let outKit = { pg: null, hangers: [], rails: [] }, outR = null;     // rak POP-UP STORE (outdoor): hanger + kaos + rel yang SAMA dengan indoor, hanya induk (grup) & posisinya berbeda
 const PH = {}, plainM = {};                           // PH[url] = { cut, bx, by, bw, bh } | null (gagal)
 const FAB_UV = [224 / TW, 1 - 288 / TH];
 const PRINT_W = .28, PRINT_TOP = -.15, PRINT_MAXH = .40, AR = {};   // desain cetak baku: lebar 28 cm, tepi atas 13 cm di bawah tepi atas kerah (1 satuan = 1 m); AR[url] = Image artwork
@@ -242,23 +243,27 @@ function photoTick() {                                // hanya ~12 hanger terdek
   });
 }
 
+const setOutRack = (pg, hs, rs) => { outKit = { pg, hangers: hs, rails: rs }; try { syncHangers(); } catch (e) { showErr(e); } };
 function syncHangers() {
   if (!renderer) return;
-  const sig = hangers.map(h => h.p.id + '|' + h.p.name + '|' + ((h.p.colors || [])[0] || '') + '|' + h.p.priceN + '|' + h.p.thumb + '|' + h.p.design + '|' + h.x + ',' + h.z).join(';') + '#' + rails.length;
+  const allH = hangers.concat(outKit.hangers), allR = rails.concat(outKit.rails);
+  const sig = allH.map(h => h.p.id + '|' + h.p.name + '|' + ((h.p.colors || [])[0] || '') + '|' + h.p.priceN + '|' + h.p.thumb + '|' + h.p.design + '|' + h.x + ',' + h.z + ',' + h.ry).join(';') + '#' + allR.length;
   if (sig === hSig) return; hSig = sig;
   if (!HGEO) HGEO = buildHGeo();
-  hGroups.forEach(o => { scene.remove(o.g); if (o.full) dropFull(o); }); hGroups = [];
+  hGroups.forEach(o => { if (o.g.parent) o.g.parent.remove(o.g); if (o.full) dropFull(o); }); hGroups = [];
+  if (outR) { outR.traverse(o => { if (o.geometry) o.geometry.dispose(); }); outR.clear(); if (outR.parent) outR.parent.remove(outR); outR = null; }
+  if (outKit.pg) { outR = new THREE.Group(); outKit.pg.add(outR); }
   if (hl.parent) hl.parent.remove(hl);
   rackG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); rackG.clear();
   const metal = M({ color: 0x151515, metalness: .8, roughness: .35 });
-  rails.forEach(r => {
-    const horiz = r.sx > r.sz, L = Math.max(r.sx, r.sz);
-    cyl(.02, .02, L, metal, r.cx, 1.98, r.cz, horiz ? { rz: Math.PI / 2, p: rackG } : { rx: Math.PI / 2, p: rackG });
-    r.ends.forEach(([x, z]) => { cyl(.026, .026, 2, metal, x, 1, z, { p: rackG, cs: true }); bx(horiz ? .05 : .7, .03, horiz ? .7 : .05, metal, x, .015, z, { p: rackG, cs: true }); });
+  allR.forEach(r => {
+    const RP = r.out ? outR : rackG, horiz = r.sx > r.sz, L = Math.max(r.sx, r.sz);
+    cyl(.02, .02, L, metal, r.cx, 1.98, r.cz, horiz ? { rz: Math.PI / 2, p: RP } : { rx: Math.PI / 2, p: RP });
+    r.ends.forEach(([x, z]) => { cyl(.026, .026, 2, metal, x, 1, z, { p: RP, cs: true }); bx(horiz ? .05 : .7, .03, horiz ? .7 : .05, metal, x, .015, z, { p: RP, cs: true }); });
   });
-  hangers.forEach((h, i) => {
+  allH.forEach((h, i) => {
     const hex = colorOf(h.p), g = new THREE.Group(); g.position.set(h.x, 1.98, h.z); g.rotation.y = h.ry; g.scale.setScalar(SC);
-    const m = new THREE.Mesh(HGEO, plainMat(hex)); m.position.y = -.2; m.castShadow = Q > 1; g.add(m); scene.add(g);
+    const m = new THREE.Mesh(HGEO, plainMat(hex)); m.position.y = -.2; m.castShadow = Q > 1; g.add(m); (h.out ? outKit.pg : scene).add(g);
     hGroups.push({ g, m, h, i, hex, ph: 0, full: null, cv: null, k: 1 });
   });
   lastHot = null;
@@ -666,10 +671,15 @@ function updateCamera(dt) {
     camera.position.copy(camPos); camera.lookAt(camTar);
   }
 }
+let outT = 0;
 function render(dt) {
   if (!renderer) return;
   if (pcam && pcam.active) { pcam.render(); return; }
-  if (ext && ext.active) { ext.render(dt); return; }
+  if (ext && ext.active) {                                           // outdoor: hanger pop-up store ikut bergoyang & teksturnya dimuat seperti indoor
+    outT += dt; hGroups.forEach(o => { if (o.h.out) o.g.rotation.x = Math.sin(outT * 1.3 + o.h.ph) * .016; });
+    if (outT - photoT > .5) { photoT = outT; photoTick(); }
+    ext.render(dt); return;
+  }
   const fpv = fp && started;
   PM.g.visible = !fpv; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; animHuman(PM, pl.walk, pl.moving);
   blob.visible = !fpv && Q === 0; blob.position.set(pl.x, .012, pl.z);
@@ -742,7 +752,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 function frame(ts) {
