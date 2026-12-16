@@ -2,7 +2,7 @@ import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, 
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=2';
-import { createTryOn } from './tryon.js?v=7';
+import { createTryOn } from './tryon.js?v=8';
 import { createExt } from './outdoor.js?v=11';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
@@ -278,6 +278,7 @@ function animHuman(h, w, moving) {
     h.blend += ((moving ? 1 : 0) - h.blend) * Math.min(1, dt * 9); if (!moving && h.blend < .002) h.blend = 0;
     h.walk.time = (((w / (Math.PI * 2)) % 1) + 1) % 1 * h.walkD; h.idle.time = now % h.idleD;
     h.walk.setEffectiveWeight(h.blend); h.idle.setEffectiveWeight(1 - h.blend); h.mixer.update(0);
+    if (h.uaL && h.uaR) for (const [b, q] of [[h.uaL, h.qL], [h.uaR, h.qR]]) { if (!b.userData.adj || !b.quaternion.equals(b.userData.adj)) { b.quaternion.premultiply(q); b.userData.adj = b.quaternion.clone(); } }   // mixer hanya menulis tulang saat nilainya berubah -> cek dulu agar rotasi tidak menumpuk tiap frame
     h.g.updateMatrixWorld(true);                                 // jangkar kaos (coba kaos / cetakan desain) mengikuti tulang dada
     h.proxy.matrix.copy(h.g.matrixWorld).invert().multiply(h.chest.matrixWorld).multiply(h.off); h.proxy.updateMatrixWorld(true);
     return;
@@ -296,13 +297,15 @@ function wrapGLB(gltf) {
   const aniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   root.traverse(o => { if (!o.isMesh) return; o.castShadow = Q > 0; o.frustumCulled = false; const m = o.material; m.metalness = Math.min(m.metalness, .35); ['map', 'normalMap', 'metalnessMap'].forEach(k => { if (m[k]) m[k].anisotropy = aniso; }); });
   const proxy = new THREE.Mesh(new THREE.BufferGeometry(), tee.material); proxy.frustumCulled = false; proxy.matrixAutoUpdate = false;
-  proxy.userData.chestR = .1625; proxy.userData.printTopY = .13;          // jari-jari dasar silinder cetakan (x skala di bawah) + tinggi tepi atas cetakan dari pusat jangkar (y = 1,22)
+  proxy.userData.chestR = .1625; proxy.userData.printTopY = .16;          // jari-jari dasar silinder cetakan (x skala di bawah) + tinggi tepi atas cetakan dari pusat jangkar (y = 1,22)
   g.add(proxy); g.add(root); root.updateMatrixWorld(true);
   const off = chest.matrixWorld.clone().invert().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, 1.22, -.0055), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.024, 0, 0)), new THREE.Vector3(1.114, 1, .775)));
   const walkC = THREE.AnimationClip.findByName(gltf.animations, 'Walk'), idleC = THREE.AnimationClip.findByName(gltf.animations, 'Idle');
   const mixer = new THREE.AnimationMixer(root), walk = mixer.clipAction(walkC), idle = mixer.clipAction(idleC); walk.play(); idle.play();
+  const uaL = root.getObjectByName('LeftUpperArm'), uaR = root.getObjectByName('RightUpperArm'), ZA = new THREE.Vector3(0, 0, 1), ARM_IN = 0;   // sudut rapat lengan ke badan (derajat x PI/180); 0 = pose asli model, celah ketiak dibiarkan terbuka
+  const qL = new THREE.Quaternion().setFromAxisAngle(ZA, -ARM_IN), qR = new THREE.Quaternion().setFromAxisAngle(ZA, ARM_IN);
   const E = () => new THREE.Group();
-  return { g, L: E(), R: E(), aL: E(), aR: E(), glb: true, root, proxy, chest, off, mixer, walk, idle, walkD: walkC.duration, idleD: idleC.duration, blend: 0, _t: 0 };
+  return { g, L: E(), R: E(), aL: E(), aR: E(), glb: true, root, proxy, chest, off, mixer, walk, idle, uaL, uaR, qL, qR, walkD: walkC.duration, idleD: idleC.duration, blend: 0, _t: 0 };
 }
 async function loadPlayerGLB() {
   const old = PM, show = () => { if (old && old.g) old.g.children.forEach(c => { c.visible = true; }); };

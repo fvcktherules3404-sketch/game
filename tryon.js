@@ -3,6 +3,7 @@
 // Dipasang dari game.js: ext.tryOn = createTryOn({THREE, camera, getPM, getPl, S, colorOf, AR, rp, esc, openProduct, setPaused, toast})
 import { GX_CSS } from './spray.js?v=4';
 export const TABS = [['all', 'Semua'], ['pre', 'Pre Order'], ['ready', 'Ready'], ['sold', 'Sold']];
+const TRY_W = .23, TRY_MAXH = .33;                                // cetakan di kaos karakter GLB: lebar 23 cm, maks tinggi 33 cm (proporsi sama dengan kaos di rak)
 const COLLAR = .35, PRINT_TOP = -.15;                               // setengah tinggi badan kapsul (.17 + .36/2); jarak cetakan dari kerah
 export const filterProducts = (list, tab) => (list || []).filter(p => tab === 'all' || (p.badge || '').toLowerCase() === tab);
 export const step = (i, n, d) => n ? (i + d + n) % n : 0;            // putar: kiri/kanan
@@ -32,7 +33,7 @@ export function createTryOn(c) {
     body.material.color.set(c.colorOf(p));
     const url = p.design; if (!url) return;                       // hanya desain cetak (foto produk berlatar tidak ditempel)
     const im = c.AR[url] || own[url]; if (!im) { loadDesign(url, () => { if (T.active && list[idx] === p) wear(p); }); return; }
-    const { w, h } = decalSize(im), R = body.userData.chestR || .1765, th = w / R, tex = new THREE.Texture(im); tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
+    const { w, h } = decalSize(im, TRY_W, TRY_MAXH), R = body.userData.chestR || .1765, th = w / R, tex = new THREE.Texture(im); tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
     decal = new THREE.Mesh(new THREE.CylinderGeometry(R, R, h, 16, 1, true, -th / 2, th), new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .02, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.FrontSide }));
     decal.position.y = (body.userData.printTopY !== undefined ? body.userData.printTopY : COLLAR + PRINT_TOP) - h / 2; body.add(decal);   // pusat badan + 0,35 = kerah; PRINT_TOP sama dengan PRINT_TOP di game.js (-0,15)
   }
