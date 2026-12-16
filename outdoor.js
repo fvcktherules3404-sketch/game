@@ -28,7 +28,11 @@ export const SURF = [
   { id: 'east', name: 'TEMBOK TIMUR', ox: WORLD.R, oz: WORLD.N, ux: 0, uz: 1, nx: -1, nz: 0, W: 4342, H: 785, h: 4.6 },
   { id: 'south', name: 'TEMBOK SELATAN', ox: WORLD.R, oz: WORLD.S, ux: -1, uz: 0, nx: 0, nz: -1, W: 2026, H: 785, h: 4.6 },
   { id: 'back', name: 'TEMBOK BELAKANG TOKO', ox: STORE.x1, oz: STORE.z0, ux: -1, uz: 0, nx: 0, nz: -1, W: 2733, H: 751, h: STORE.h },
-  { id: 'side', name: 'TEMBOK SAMPING TOKO', ox: STORE.x1, oz: STORE.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: 2557, H: 751, h: STORE.h }].map(w => ({ ...w, len: w.W / PPM }));
+  { id: 'side', name: 'TEMBOK SAMPING TOKO', ox: STORE.x1, oz: STORE.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: 2557, H: 751, h: STORE.h },
+  // tembok yang mengelilingi LAPANGAN (muncul tombol 'grafiti' di samping 'pinalti'; ukuran harus sama dengan backend core.js)
+  { id: 'fieldw', name: 'TEMBOK LAPANGAN BARAT', field: 1, ox: WORLD.L, oz: WORLD.S, ux: 0, uz: -1, nx: 1, nz: 0, W: 2739, H: 785, h: 4.6 },
+  { id: 'fields', name: 'TEMBOK LAPANGAN SELATAN', field: 1, ox: STORE.x0, oz: WORLD.S, ux: -1, uz: 0, nx: 0, nz: -1, W: 1403, H: 785, h: 4.6 },
+  { id: 'fielde', name: 'TEMBOK LAPANGAN TIMUR', field: 1, ox: STORE.x0, oz: STORE.z0, ux: 0, uz: 1, nx: -1, nz: 0, W: 2558, H: 751, h: STORE.h }].map(w => ({ ...w, len: w.W / PPM }));
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
 export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
 export const HX = 200;
@@ -198,7 +202,8 @@ export function createExt(c) {
   goal(F.mouthS, F.backS); goal(F.mouthN, F.backN);
   const keeper = new T.Group(); box(.5, 1.0, .3, 0x1f4fd8, 0, 1.0, 0, keeper); box(.34, .34, .3, 0xe8c9a0, 0, 1.75, 0, keeper); box(.22, .22, .22, 0x111111, 0, 1.0, -.45, keeper); box(.22, .22, .22, 0x111111, 0, 1.0, .45, keeper); box(.4, .8, .26, 0x1f4fd8, 0, .4, 0, keeper);
   keeper.rotation.y = Math.PI / 2; const lean = new T.Group(); lean.position.set(F.cx, 0, F.mouthS + .35); lean.add(keeper); outG.add(lean);   // kiper tetap di tengah, hanya miring                    // lengan menghadap sisi (sumbu x)
-  const ballM = new T.Mesh(new T.SphereGeometry(.18, 16, 12), mat(0xff6a1a)); outG.add(ballM);
+  const ballTex = (() => { const cv = mkCv(128, 64), g = cv.getContext('2d'); g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#111'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(10 + i * 22, 14 + (i % 2) * 30, 9, 0, 7); g.fill(); } const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; return t; })();   // sama persis dengan bola indoor (game.js sBall)
+  const ballM = new T.Mesh(new T.SphereGeometry(.18, 18, 14), mat(0xffffff, { map: ballTex })); outG.add(ballM);
   const mark = new T.Mesh(new T.PlaneGeometry(.5, .5), basic({ color: 0xf3efe6 })); mark.rotation.y = Math.PI; mark.visible = false; outG.add(mark);        // penanda bidikan penalti (menghadap utara = kamera)
   // ---------- SEMUA TEMBOK LUAR BISA DILUKIS (kecuali lapangan, rumah poster, kafe): lapisan lukisan tersimpan + draf semprot ----------
   const D_BASE = 128, D_DRAFT = 96;                                                                           // piksel per meter tekstur layar (tembok asli 170,7)
@@ -242,7 +247,7 @@ export function createExt(c) {
   // ---------- LUKIS GAYA VR: kamera menghadap tembok, jari di layar = sinar ke tembok = semprotan; joystick = geser/maju-mundur ----------
   let sp = null;
   function startSpray(sf) {
-    if (sp || auto || pen.active) return; c.setPrompt(null);
+    if (sp || auto || pen.active) return; c.setPrompt(null); dockHide();
     ext.cross(() => {
       if (sp) return; const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), dx = pl.x - sf.ox, dz = pl.z - sf.oz;
       const s = clamp(dx * sf.ux + dz * sf.uz, .6, sf.len - .6), d = clamp(dx * sf.nx + dz * sf.nz, 1.3, 3), k = D_DRAFT / PPM; let draft = surfTiles(sf, 1);
@@ -399,12 +404,30 @@ export function createExt(c) {
       else { ov.style.transition = 'opacity ' + r.dur + 'ms ease'; requestAnimationFrame(() => { ov.style.opacity = '0'; }); setTimeout(() => { ov.style.display = 'none'; ov.style.transition = 'none'; ov.width = ov.height = 1; }, r.dur + 50); }
     } catch { ov.style.display = 'none'; }
   };
-  let hud = null, hudTxt = null;
+  let hud = null, hint = null;
   const mkHud = () => { if (hud || typeof document === 'undefined' || !document.body || !document.body.appendChild) return; try {
-    hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:0;right:0;bottom:14px;text-align:center;z-index:50;font:700 14px monospace;color:#f3efe6;text-shadow:0 1px 3px #000;pointer-events:none;display:none';
-    hudTxt = document.createElement('div'); const b = document.createElement('button'); b.textContent = 'KELUAR PENALTI'; b.style.cssText = 'margin-top:8px;pointer-events:auto;background:#111;color:#fff;border:2px solid #f3efe6;border-radius:8px;padding:8px 14px;font:700 13px monospace';
-    b.addEventListener('click', () => endPen()); hud.append(hudTxt, b); document.body.appendChild(hud); } catch { hud = null; } };
-  const hudSet = t => { if (hudTxt) hudTxt.textContent = t; };
+    hud = document.createElement('button'); hud.textContent = '✕'; hud.setAttribute('aria-label', 'Keluar dari mode pinalti');
+    hud.style.cssText = 'position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(64px + env(safe-area-inset-top,0px));width:44px;height:44px;padding:0;border-radius:50%;background:#e5252a;color:#111;border:2px solid #111;box-shadow:0 2px 0 #111;font:700 20px/40px system-ui,sans-serif;text-align:center;text-transform:none;z-index:50;display:none;cursor:pointer';
+    hud.addEventListener('click', () => endPen()); document.body.appendChild(hud);
+    hint = document.createElement('div'); hint.textContent = 'swipe untuk menendang';
+    hint.style.cssText = 'position:fixed;left:0;right:0;bottom:calc(5px + env(safe-area-inset-bottom,0px));text-align:center;z-index:50;font:500 11px/1 system-ui,sans-serif;color:#f3efe6;opacity:.85;text-shadow:0 1px 2px #000;pointer-events:none;display:none';
+    document.body.appendChild(hint); } catch { hud = null; } };
+  const hudOn = on => { if (hud) hud.style.display = on ? 'block' : 'none'; if (hint) hint.style.display = on ? 'block' : 'none'; };
+  const hudSet = () => { };                          // mode pinalti bersih: tidak ada tulisan di layar
+  // tombol aksi lapangan: 'pinalti' (dan 'grafiti' bila dekat tembok lapangan), sejajar di tengah bawah
+  let dock = null, dockKey = '', dockSurf = null;
+  const mkDock = () => { if (dock || typeof document === 'undefined' || !document.body || !document.body.appendChild) return; try {
+    dock = document.createElement('div'); dock.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:none;gap:10px;z-index:12;pointer-events:none';
+    const mk = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'pointer-events:auto;min-width:104px;padding:10px 20px;border-radius:999px;border:2px solid #111;background:#fffdf3;color:#111;font:600 14px system-ui,sans-serif;text-transform:none;box-shadow:0 3px 0 #111;cursor:pointer'; b.addEventListener('click', e => { e.stopPropagation(); fn(); }); return b; };
+    dock.pen = mk('pinalti', () => startPen()); dock.gra = mk('grafiti', () => { if (dockSurf) startSpray(dockSurf); });
+    dock.append(dock.pen, dock.gra); (document.querySelector('#hud') || document.body).appendChild(dock); } catch { dock = null; } };
+  const fieldWall = () => { if (st.zone !== 'out' || !inField()) return null; const pl = c.getPl(); let r = null, rd = 3.2;
+    SURFS.forEach(sf => { if (!sf.field) return; const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz; if (dd > 0 && dd < rd && ss > -.3 && ss < sf.len + .3) { r = sf; rd = dd; } }); return r; };
+  const dockHide = () => { if (dock && dockKey) { dock.style.display = 'none'; dockKey = ''; } };
+  const fieldKey = () => { const off = sp || auto || pen.active || st.zone !== 'out' || !inField(), w = off ? null : fieldWall(); return { w, key: off ? '' : w ? 'pg' : 'p' }; };
+  ext.fieldAct = () => fieldKey().key; ext.startPen = () => startPen();           // 'p' = hanya pinalti, 'pg' = pinalti + grafiti, '' = tidak ada
+  const dockUpdate = () => { mkDock(); if (!dock) return; const { w, key } = fieldKey();
+    dockSurf = w; if (key === dockKey) return; dockKey = key; dock.style.display = key ? 'flex' : 'none'; dock.gra.style.display = w ? '' : 'none'; };
   // ---------- jalan otomatis lewat pintu ----------
   let auto = null;                                  // {t,T,dx,dz,tx,tz,door,then,fired}: berjalan lurus ke arah (dx,dz) sambil merapat ke sumbu pintu (tx atau tz)
   function autoStep(dt) {
@@ -437,7 +460,6 @@ export function createExt(c) {
     { x: 18.6, z: EZ - 1.1, lim: 1.3, t: 'PRESS E · CERMIN · COBA KAOS', go: tryStall },
     { x: 16.2, z: EZ - 1.3, lim: 1.6, t: 'PRESS E · KAOS PRE ORDER', go: tryStall },
     { x: EX - 1.3, z: 4, lim: 1.6, t: 'PRESS E · KAOS READY STOCK', go: tryStall },
-    { box: [F.x0, F.z0, F.x1, F.z1], t: 'TAP · PENALTI', go: () => startPen() },
     ...BOARDS.map((b, i) => ({ x: b.x, z: b.z + (b.face === 's' ? 1.6 : -1.6), lim: 1.5, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: boardObjs[i].wall }) : c.toast('Editor stiker: segera') })),
     { zn: 'house', x: HX + 1.2, z: 3.0, lim: 1.4, t: 'PRESS E · KELUAR', go: goHouseIn },
     { zn: 'house', x: HX + 6.5, z: RZ[0] + 1.6, lim: 2.2, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: sWall }) : c.toast('Editor stiker: segera') },
@@ -447,7 +469,7 @@ export function createExt(c) {
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
     if (d < bd) { b = s; bd = d; } });
     if (st.zone === 'out') outHangers.forEach(h => { const d = Math.hypot(h.x - pl.x, h.z - pl.z); if (d < 1.5 && d < bd) { b = { t: 'PRESS E · ' + String(h.p.name).toUpperCase() + ' · ' + (c.rp ? c.rp(h.p.priceN) : ''), go: () => c.openProduct && c.openProduct(h.p.id) }; bd = d; } });
-    if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
+    if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { if (sf.field) return; const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
       if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name, go: () => startSpray(sf) }; bd = 4; } });
     return b; };
   // ---------- mode penalti (gawang selatan; kamera di belakang bola menghadap selatan, kanan layar = -x) ----------
@@ -456,17 +478,17 @@ export function createExt(c) {
   ext.kick = () => { if (pen.active || sp || auto || !inField()) return false; const pl = c.getPl(), b = st.ball; if (Math.hypot(pl.x - b.x, pl.z - b.z) > 1.5) { c.toast('Dekati bola dulu'); return true; }
     b.vx = Math.sin(pl.ry) * 10; b.vz = Math.cos(pl.ry) * 10; b.vy = 3.5; c.beep && c.beep('step'); return true; };
   function startPen() {
-    if (pen.active || auto) return; mkHud(); c.setPrompt(null);
+    if (pen.active || auto) return; mkHud(); c.setPrompt(null); if (dock) { dock.style.display = 'none'; dockKey = ''; }
     ext.cross(() => {
       const PM = c.getPM(); pen.active = true; pen.state = 'aim'; pen.aim = 0; pen.power = 0; pen.drag = null; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0;
-      PM.g.visible = false; bodyCls('infield', false); bodyCls('inpen', true); lean.rotation.z = 0; if (hud) hud.style.display = 'block'; st.fovKick = 6; penHud();
+      PM.g.visible = false; bodyCls('infield', false); bodyCls('inpen', true); lean.rotation.z = 0; hudOn(true); c.setPrompt(null); st.fovKick = 6;
     }, { dur: 700, zoom: .04 });
   }
   function endPen() {
     if (!pen.active) return;
-    ext.cross(() => { bodyCls('inpen', false); pen.active = false; mark.visible = false; if (hud) hud.style.display = 'none'; const PM = c.getPM(), pl = c.getPl(); PM.g.visible = true; pl.x = F.cx; pl.z = F.pen - 1.6; pl.ry = 0; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; st.camPos = null; st.vx = st.vz = 0; st.fovKick = 6; const cm = c.getCam && c.getCam(); if (cm) cm.yaw = Math.PI; lean.rotation.z = 0; }, { dur: 700, zoom: .03 });
+    ext.cross(() => { bodyCls('inpen', false); pen.active = false; mark.visible = false; hudOn(false); const PM = c.getPM(), pl = c.getPl(); PM.g.visible = true; pl.x = F.cx; pl.z = F.pen - 1.6; pl.ry = 0; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; st.camPos = null; st.vx = st.vz = 0; st.fovKick = 6; const cm = c.getCam && c.getCam(); if (cm) cm.yaw = Math.PI; lean.rotation.z = 0; }, { dur: 700, zoom: .03 });
   }
-  const penHud = () => hudSet('PENALTI · swipe ke gawang · makin cepat swipe, makin kencang · HARD · GOL ' + st.score.g + ' · TEPIS ' + st.score.s + ' · MELEBAR ' + st.score.m);
+  const penHud = () => { };
   function shoot() {
     if (pen.power < .15 || pen.speed < .15) { c.toast('SWIPE LEBIH CEPAT KE ARAH GAWANG'); pen.state = 'aim'; return; }
     const side = pickKeeperSide(pen.aim), power = Math.min(.97, pen.speed); pen.side = side; pen.res = penaltyResult(pen.aim, power, side);
@@ -503,7 +525,8 @@ export function createExt(c) {
     }, { dur: 950, zoom: .05 });
   };
   ext.leave = function () {
-    ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; if (hud) hud.style.display = 'none'; } auto = null; if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
+    if (dock) { dock.style.display = 'none'; dockKey = ''; }
+    ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
   };
   const animDoors = dt => {
@@ -514,9 +537,9 @@ export function createExt(c) {
     const pl = c.getPl(), PM = c.getPM(), cm = c.getCam ? c.getCam() : { yaw: 0, pitch: 0 }, k = inp.keys || {};
     animDoors(dt); paintSome();
     if (pen.active) { penUpdate(dt); ballM.position.set(st.ball.x, st.ball.y, st.ball.z); return; }
-    if (auto) { autoStep(dt); return; }
-    if (inp.paused) { pl.moving = false; st.vx = approach(st.vx, 0, 12, dt); st.vz = approach(st.vz, 0, 12, dt); return; }
-    if (sp) { sprayMove(dt, inp); return; }
+    if (auto) { dockHide(); autoStep(dt); return; }
+    if (inp.paused) { dockHide(); pl.moving = false; st.vx = approach(st.vx, 0, 12, dt); st.vz = approach(st.vz, 0, 12, dt); return; }
+    if (sp) { dockHide(); sprayMove(dt, inp); return; }
     if (k.arrowleft) cm.yaw -= dt * 2; if (k.arrowright) cm.yaw += dt * 2;
     const ix = (k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), iz = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0);
     const fx = Math.sin(cm.yaw), fz = -Math.cos(cm.yaw), rx = Math.cos(cm.yaw), rz = Math.sin(cm.yaw);
@@ -532,9 +555,9 @@ export function createExt(c) {
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
       if (stepBall(b, dt) && !st.scored) { st.scored = 1; st.score.g++; c.toast('GOL! ' + st.score.g); setTimeout(() => { b.x = F.cx + 1.2; b.z = -2.5; b.vx = b.vz = b.vy = 0; st.scored = 0; }, 1500); }
-      st.ks += dt; lean.rotation.z = Math.sin(st.ks * 1.4) * .18; ballM.position.set(b.x, b.y, b.z);
+      st.ks += dt; lean.rotation.z = Math.sin(st.ks * 1.4) * .18; ballM.position.set(b.x, b.y, b.z); ballM.rotation.z -= b.vx * dt / .18; ballM.rotation.x += b.vz * dt / .18;
     }
-    bodyCls('infield', inField()); fillRacks(); const s = near(); c.setPrompt(s ? s.t : null);
+    bodyCls('infield', inField()); fillRacks(); const s = near(); c.setPrompt(s ? s.t : null); dockUpdate();
     const now = performance.now();
     if (st.zone === 'house' && dirtyS && now - lastS > 500) { paintGlass(); dirtyS = false; lastS = now; }
   };
