@@ -203,10 +203,11 @@ export function createSpray(o) {
     S.a = null; S.drips = null; S.sp = null; S.runs = []; S.gap = 0;
     if (S.cur.tool !== 'hapus' && S.cur.v !== 'kapur') S.drip = setInterval(tick, TICK);
   };
-  // ujung tetesan: butiran cat sedikit lebih besar dari alirannya
-  const beads = () => {
+  // ujung tetesan: ekor meruncing (makin ke bawah makin kecil), tanpa bulatan
+  const taper = () => {
     const c = S.cur; if (!c || !S.drips) return; const from = c.pts.length;
-    S.drips.forEach(p => { if (!p.done && p.len > 4) c.pts.push([p.x, p.y, 1, +(p.r * 1.45).toFixed(2)]); });
+    S.drips.forEach(p => { if (p.done || p.len <= 0) return; const n = 16, step = Math.max(.5, p.r * .45);
+      for (let i = 1; i <= n; i++) c.pts.push([p.x, Math.min(H, p.y + step * i), 1, +Math.max(.35, p.r * (1 - .9 * i / n)).toFixed(2)]); });
     S.drips = null; if (c.pts.length > from) o.sink.seg(c, from);
   };
   // tahan jari: cat menumpuk, lalu meleleh ke bawah; makin ke bawah makin kecil, terus sampai lantai selama masih ditahan
@@ -251,13 +252,14 @@ export function createSpray(o) {
     if (!S.cur) return; const now = Date.now(), dt = Math.max(8, now - S.t), scr = sx != null;
     const q = scr ? [sx, sy] : [px, py], prev = S.sp || (scr ? q : S.raw);
     if (!S.a) S.a = prev;
-    if (Math.hypot(q[0] - S.a[0], q[1] - S.a[1]) >= (scr ? 4 : 1.2)) { beads(); S.a = q; S.lastMove = now; S.nb = 0; }   // getaran kecil jari tetap dianggap ditahan
+    if (S.cur.tool === 'pilox' && now - S.lastMove >= 220 && Math.hypot(q[0] - S.a[0], q[1] - S.a[1]) < (scr ? 18 : 6)) { S.t = now; return; }   // sedang ditahan: getaran / geseran kecil diabaikan
+    if (Math.hypot(q[0] - S.a[0], q[1] - S.a[1]) >= (scr ? 4 : 1.2)) { taper(); S.a = q; S.lastMove = now; S.nb = 0; }   // getaran kecil jari tetap dianggap ditahan
     S.raw = [px, py]; S.sp = q;
     { const P = S.path, e = P[P.length - 1], d = Math.hypot(px - e[0], py - e[1]); if (d > .01) { S.pl += d; P.push([px, py, S.pl]); } }
     follow((S.pl - S.sf) / (1 + S.stab * 1.15));            // stabilizer: titik tertinggal di jejak jari (bukan memotong lurus ke jari)
     S.v = S.v * .6 + Math.hypot(q[0] - prev[0], q[1] - prev[1]) / dt * 1000 * .4; S.vs = Math.max(0, Math.min(1, (S.v - 80) / 1020)); S.t = now;
   };
-  S.end = () => { clearInterval(S.drip); S.drip = 0; flow(true); beads(); if (S.cur && S.path) follow(Infinity); S.cur = null; };    // ujung goresan menyusul ke posisi jari
+  S.end = () => { clearInterval(S.drip); S.drip = 0; flow(true); taper(); if (S.cur && S.path) follow(Infinity); S.cur = null; };    // ujung goresan menyusul ke posisi jari
   const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); refresh(); };
   S.undo = () => { S.end(); const s = S.strokes.pop(); if (s) { S.redo.push(s); rebuild(); } return !!s; };
   S.redoIt = () => { const s = S.redo.pop(); if (s) { S.strokes.push(s); rebuild(); } return !!s; };
@@ -279,6 +281,9 @@ export function createSpray(o) {
 }
 // ---- UI gaya ibisPaint: bilah ikon di atas, pencet alat/warna -> panel turun ----
 const ICON = {
+  menu: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+  pic: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l6-6 4 4 3-3 3 3"/>',
+  eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 010 10h-3" transform="translate(0 -3)"/>',
   redo: '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 000 10h3" transform="translate(0 -3)"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   pilox: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M12 3v3"/><path d="M17 4l2-1M18 7h3M17 10l2 1"/>', kuas: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 7 0 8-3 1-2 0-4-2-5z"/>',
@@ -296,7 +301,7 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:38px;height:40px;padding:0 8px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:600 12px system-ui;cursor:pointer}
 .gx-b:active{background:rgba(255,255,255,.2)}.gx-b[disabled]{opacity:.3}.gx-b.on{background:rgba(243,239,230,.18);box-shadow:inset 0 0 0 1.5px #f3efe6}
 .gx-b.ok{background:#f3efe6;color:#111;padding:0 14px;font-weight:800;letter-spacing:.3px}.gx-b.warn{background:#e0201b}
-.gx-sp{flex:1}.gx-sw{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0008}
+.gx-tile[disabled]{opacity:.3}.gx-sp{flex:1}.gx-sw{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0008}
 .gx-msg{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);max-width:92%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.72);font-size:12px;pointer-events:none;text-align:center}
 .gx-panel{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 62px);max-height:62vh;overflow:auto;padding:12px;background:rgba(24,24,27,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .gx-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
@@ -314,19 +319,18 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   if (document.body.classList) document.body.classList.add('gxon', 'spraying');
   const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
   top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
-  let unB = null, reB = null, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
+  let shown = false, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
   const say = t => { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; clearTimeout(msgT); if (t) msgT = setTimeout(() => { msg.style.display = 'none'; }, 3800); };
   const mk = (tag, cls, html, f) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (f) e.onclick = f; return e; };
   function drawTop() {
     top.textContent = '';
     const close = mk('button', 'gx-b' + (o.closeArmed ? ' warn' : ''), svg('x'), () => o.onClose && o.onClose()); close.title = o.closeArmed ? 'Buang & keluar' : 'Selesai';
-    const un = mk('button', 'gx-b', svg('undo'), () => { if (!S.undo()) say('Tidak ada yang di-undo.'); drawTop(); }), re = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); drawTop(); });
-    un.disabled = !S.strokes.length; re.disabled = !S.redo.length; unB = un; reB = re;
     const hand = mk('button', 'gx-b' + (S.mode === 'hand' ? ' on' : ''), svg('hand'), () => { S.end(); S.mode = S.mode === 'hand' ? 'pen' : 'hand'; say(S.mode === 'hand' ? 'Mode tangan: geser jari untuk menoleh & naik-turun' : 'Mode gambar: geser jari untuk melukis'); drawTop(); }); hand.title = 'Tangan: geser kamera';
-    const tool = mk('button', 'gx-b' + (open === 'tool' ? ' on' : ''), svg(S.tool, 22), () => toggle('tool')); tool.title = TOOLS[S.tool].name;
-    const col = mk('button', 'gx-b' + (open === 'color' ? ' on' : ''), '<span class="gx-sw" style="background:' + S.color + '"></span>', () => toggle('color')); col.title = 'Warna';
-    const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'SAVE' : 'SELESAI') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
-    top.append(close, un, re, hand, mk('span', 'gx-sp'), tool, col, ok);
+    const menu = mk('button', 'gx-b' + (open && open !== 'stab' ? ' on' : ''), svg('menu'), () => toggle('menu')); menu.title = 'Menu';
+    const stb = mk('button', 'gx-b' + (open === 'stab' ? ' on' : ''), '<span>Stabilizer</span>', () => toggle('stab')); stb.title = 'Stabilizer';
+    shown = S.dirty();
+    const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'Simpan' : 'Selesai') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
+    top.append(close, menu, stb, hand, mk('span', 'gx-sp'), ok);
     if (o.onChange) o.onChange();
   }
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
@@ -336,6 +340,17 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   }
   function build() {
     panel.textContent = ''; panel.hidden = !open; if (!open) return;
+    if (open === 'stab') { panel.append(slider('Stabilizer', '', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v))); return; }
+    if (open === 'menu') {
+      const g = mk('div', 'gx-tools'), tile = (icon, name, f, off) => { const b = mk('button', 'gx-tile', icon + '<span>' + name + '</span>', f); b.disabled = !!off; g.append(b); };
+      tile(svg('undo', 26), 'Undo', () => { if (!S.undo()) say('Tidak ada yang di-undo.'); build(); drawTop(); }, !S.strokes.length);
+      tile(svg('redo', 26), 'Redo', () => { S.redoIt(); build(); drawTop(); }, !S.redo.length);
+      tile(svg(S.tool, 26), 'Alat', () => toggle('tool'));
+      tile('<span class="gx-sw" style="background:' + S.color + '"></span>', 'Warna', () => toggle('color'));
+      const G = o.guide;
+      if (G) { tile(svg('pic', 26), 'Panduan', () => G.press()); if (G.has()) tile(svg('eye', 26), G.seen() ? 'Sembunyikan' : 'Tampilkan', () => { G.eye(); build(); }); }
+      panel.append(g); return;
+    }
     if (open === 'tool') {
       const g = mk('div', 'gx-tools'); Object.keys(TOOLS).forEach(k => g.append(mk('button', 'gx-tile' + (S.tool === k ? ' on' : ''), svg(k, 26) + '<span>' + TOOLS[k].name + '</span>', () => { S.setTool(k); build(); drawTop(); })));
       panel.append(g);
@@ -350,8 +365,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
           if (cg) { const st = demoVar(S.tool, k), c = hex2rgb(S.color); if (c[0] * .3 + c[1] * .59 + c[2] * .11 > 70) st.color = S.color; drawStroke(cg, st, 0); } vg.append(b); }); panel.append(vg); }
       const T = S.range(); panel.append(
         slider('Ukuran / jarak', '', T.min, T.max, S.tool === 'pilox' ? .1 : 1, S.size, v => (v / PPM * 100).toFixed(1) + ' cm', v => { S.setSize(v); }),
-        slider('Opasitas', '', 5, 100, 1, Math.round(S.alpha * 100), v => v + '%', v => S.setAlpha(v / 100)),
-        slider('Stabilizer', 'stab', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v)));
+        slider('Opasitas', '', 5, 100, 1, Math.round(S.alpha * 100), v => v + '%', v => S.setAlpha(v / 100)));
       if (S.tool === 'pilox') panel.append(slider('Kecepatan', '', 0, 100, 1, Math.round(S.speed * 100), v => v ? v + '%' : 'mati', v => S.setSpeed(v / 100)), mk('div', 'gx-note', 'Pelan = selebar cap · makin kencang makin tipis. Tahan = cat menumpuk lalu meleleh sampai lantai.'));
       return;
     }
@@ -391,7 +405,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     cv.addEventListener('pointermove', e => { if (mode) upd(e); }); const end = () => { mode = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     return { draw };
   }
-  S.onStroke = () => { if (unB && (unB.disabled || !reB.disabled)) drawTop(); };   // Undo muncul seketika saat goresan pertama dimulai
+  S.onStroke = () => { if (!shown) drawTop(); };   // Undo muncul seketika saat goresan pertama dimulai
   drawTop(); document.body.appendChild(el);
   return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { S.onStroke = null; el.remove(); if (document.body.classList) document.body.classList.remove('spraying'); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
 }
