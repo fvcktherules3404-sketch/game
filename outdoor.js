@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=10';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=13';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -242,7 +242,7 @@ export function createExt(c) {
     if (sp || auto || pen.active) return; c.setPrompt(null);
     ext.cross(() => {
       if (sp) return; const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), dx = pl.x - sf.ox, dz = pl.z - sf.oz;
-      const s = clamp(dx * sf.ux + dz * sf.uz, .6, sf.len - .6), d = clamp(dx * sf.nx + dz * sf.nz, 1.3, 3), draft = surfTiles(sf, 1), k = D_DRAFT / PPM;
+      const s = clamp(dx * sf.ux + dz * sf.uz, .6, sf.len - .6), d = clamp(dx * sf.nx + dz * sf.nz, 1.3, 3), k = D_DRAFT / PPM; let draft = surfTiles(sf, 1);
       const snaps = [], tileDraw = (t, fn) => { const g = t.ctx; g.save(); g.setTransform(k, 0, 0, k, -t.wx0 * k, 0); fn(g); g.restore(); t.dirty = true; };
       const sink = {
         reset() { draft.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); t.dirty = true; }); },
@@ -254,20 +254,23 @@ export function createExt(c) {
             else { const g = t.ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); if (snaps[i]) g.drawImage(snaps[i], 0, 0); tileDraw(t, g2 => drawStroke(g2, stk, 0)); } });
         },
         full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); } };
-      const ctl = createSpray({ W: sf.W, H: sf.H, wall: sf.wall, sink }), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
+      const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
       const can = new T.Group(); cyl(.035, .035, .17, 0xd8282b, 0, 0, 0, can, 12).rotation.x = Math.PI / 2; cyl(.03, .03, .045, 0x2b2b2b, 0, 0, .1, can, 12).rotation.x = Math.PI / 2; box(.02, .02, .03, 0xdddddd, 0, 0, .13, can); can.visible = false; outG.add(can);
-      const part = list => { const g = new T.Group(); list.forEach(([w, h, dp, col, y, z]) => box(w, h, dp, col, 0, y, z, g)); g.visible = false; outG.add(g); return g; };
-      // posisi lokal: y = 0 titik sentuh, z = keluar dari tembok
-      const tools = { kuas: part([[.2, .07, .03, 0xd8282b, -.02, .03], [.21, .045, .04, 0xc9ced3, -.075, .045], [.05, .2, .03, 0xb07a3f, -.19, .09]]), pena: part([[.035, .03, .05, 0x222222, 0, .03], [.07, .16, .07, 0x1f4fd8, -.08, .09]]), hapus: part([[.24, .17, .03, 0xe9e4d8, 0, .025], [.15, .1, .05, 0xd6cdb8, -.02, .06]]) };
-      PM.g.visible = false; sp = { tools, sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
+      const paint = [], held = () => { const g = new T.Group(); g.visible = false; outG.add(g); return g; }, rod = (g, r, len, col, z) => { const m = cyl(r, r, len, col, 0, 0, z, g, 10); m.rotation.x = Math.PI / 2; return m; };
+      const tools = { kuas: held(), pena: held(), hapus: held() };
+      rod(tools.kuas, .016, .15, 0xb07a3f, -.1); box(.1, .028, .035, 0xc9ced3, 0, 0, -.01, tools.kuas); paint.push(box(.095, .024, .06, 0x111111, 0, 0, .037, tools.kuas));
+      paint.push(rod(tools.pena, .028, .15, 0x111111, -.06)); rod(tools.pena, .031, .035, 0xf2f2ea, .03); paint.push(box(.03, .018, .045, 0x111111, 0, 0, .07, tools.pena));
+      box(.15, .11, .035, 0xe9e4d8, 0, 0, 0, tools.hapus); box(.09, .075, .05, 0xd6cdb8, .025, -.012, -.01, tools.hapus).rotation.z = .5; box(.05, .05, .045, 0xf5f1e6, -.06, .045, -.005, tools.hapus).rotation.z = -.4;
+      PM.g.visible = false; sp = { paint, tools, sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
+      sp.retarget = on => { ctl.discard(); if (opt.wall) opt.wall.preview = null; freeTiles(draft); snaps.length = 0; draft = surfTiles(on, 1); sp.draft = draft; sp.sf = on; ctl.retarget(on); };
       pl.ry = Math.atan2(-sf.nx, -sf.nz); if (cm) { cm.yaw = sp.yaw; cm.pitch = sp.pitch; } st.camPos = null; st.fovKick = 6; st.vx = st.vz = 0; pl.moving = false;
-      ui.say('Geser jari di tembok untuk menyemprot. Joystick = geser / maju-mundur.'); c.setPrompt('PRESS E · SELESAI');
+      ui.say('Geser di tembok = melukis · geser di luar tembok = menoleh · joystick = jalan'); c.setPrompt('PRESS E · SELESAI');
     }, { dur: 700, zoom: .04 });
   }
   function sprayDestroy() {
     const x = sp; if (!x) return; sp = null; x.ctl.discard(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); Object.values(x.tools).forEach(g => outG.remove(g)); }
-    const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), [px, pz] = surfPos(x.sf, x.s, x.d); PM.g.visible = true; pl.x = px; pl.z = pz; PM.g.position.set(px, 0, pz); PM.g.rotation.y = pl.ry; pl.moving = false;
+    const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), px = pl.x, pz = pl.z; PM.g.visible = true; PM.g.position.set(px, 0, pz); PM.g.rotation.y = pl.ry; pl.moving = false;
     st.camPos = null; st.fovKick = 5; st.vx = st.vz = 0; if (cm) { cm.yaw = x.yaw; cm.pitch = .12; } c.setPrompt(null);
   }
   function sprayClose() {
@@ -276,14 +279,24 @@ export function createExt(c) {
     sp.closing = true; ext.cross(sprayDestroy, { dur: 650, zoom: .03 });
   }
   function sprayMove(dt, inp) {
-    const k = inp.keys || {}, ix = (k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), iz = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0), sf = sp.sf, bd = BOUNDS.out;
-    const ns = clamp(sp.s + ix * 2 * dt, .6, sf.len - .6), nd = clamp(sp.d - iz * 1.5 * dt, 1.2, 3.4), ok = (s2, d2) => { const [x, z] = surfPos(sf, s2, d2); return !inBox(solids, x, z, .3) && x > bd[0] && x < bd[2] && z > bd[1] && z < bd[3]; };
-    if (ok(ns, nd)) { sp.s = ns; sp.d = nd; } else if (ok(ns, sp.d)) sp.s = ns; else if (ok(sp.s, nd)) sp.d = nd;
-    const pl = c.getPl(), [px, pz] = surfPos(sf, sp.s, sp.d); pl.x = px; pl.z = pz; c.getPM().g.position.set(px, 0, pz);
+    const k = inp.keys || {}, ix = (k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), iz = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0), bd = BOUNDS.out, pl = c.getPl();
+    if (k.arrowleft) sp.yaw -= dt * 2; if (k.arrowright) sp.yaw += dt * 2;
+    const fx = Math.sin(sp.yaw), fz = -Math.cos(sp.yaw), rx = Math.cos(sp.yaw), rz = Math.sin(sp.yaw);
+    let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
+    st.vx = approach(st.vx, dx * 3.6, m > .08 ? 9 : 13, dt); st.vz = approach(st.vz, dz * 3.6, m > .08 ? 9 : 13, dt);
+    const spd = Math.hypot(st.vx, st.vz); if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
+    if (spd > .4) { const w0 = pl.walk || 0; pl.walk = w0 + dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
+    pushOut(pl, solids); pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); c.getPM().g.position.set(pl.x, 0, pl.z);
+    if (spd > .1 && sp.pid != null && sp.ev) { const h = sprayHit(sp.ev); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, sp.ev.clientX, sp.ev.clientY); } }   // jalan sambil menyemprot
   }
-  const sprayHit = e => { if (!sp) return null; const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
+  const sprayHit = (e, sf = sp && sp.sf) => { if (!sp) return null; const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
-    return hitSurf(sp.sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); };
+    const h = hitSurf(sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); return h && h.t < 7 ? h : null; };
+  // pindah tembok tanpa keluar mode grafiti (hanya bila tidak ada goresan yang belum ditempel)
+  const sprayAim = e => { let best = null, on = null; SURFS.forEach(sf => { const h = sprayHit(e, sf); if (h && (!best || h.t < best.t)) { best = h; on = sf; } });
+    if (!best || on === sp.sf) return best;
+    if (sp.ctl.dirty() || sp.ctl.busy) { sp.ui.say('Tempel dulu sebelum pindah tembok.'); return null; }
+    sp.retarget(on); return best; };
   // ---------- perabot jalan: lampu, bangku, tong, pohon ----------
   const lamp = (x, z) => { box(.12, 4.4, .12, 0x2b2b2b, x, 2.2, z); box(.9, .12, .12, 0x2b2b2b, x + .35, 4.4, z); box(.3, .1, .3, 0xfff3c4, x + .75, 4.32, z); solidBox(x - .15, z - .15, x + .15, z + .15); };
   [[-3, -12.5], [9, -12.5], [15.5, -12.5], [12, 7.1 - .6]].forEach(([x, z]) => lamp(x, z));
@@ -432,8 +445,8 @@ export function createExt(c) {
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
   if (c.cv && c.cv.addEventListener) {
-    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); if (sp.ctl.mode === 'hand') { sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } const h = sprayHit(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ctl.begin(h.px, h.py); } return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
-    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw = clamp(sp.yaw + (e.clientX - sp.look.x) * .006, sp.yaw0 - 1.3, sp.yaw0 + 1.3); sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
+    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.ctl.begin(h.px, h.py); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
+    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
     const up = e => { if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { pen.drag = null; shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
@@ -495,7 +508,7 @@ export function createExt(c) {
     if (c.tryOn && c.tryOn.active) { PM.g.visible = true; blob.visible = false; c.tryOn.update(); c.renderer.clear(); c.renderer.render(scene, cam); return; }
     if (pen.active) { blob.visible = false; cam.position.set(st.ball.x, 1.2, st.ball.z - 3.4); cam.lookAt(F.cx, 1.1, F.mouthS + 1); c.renderer.clear(); c.renderer.render(scene, cam); return; }
     if (sp) {                                                                         // mode lukis: kamera mata-orang-pertama tegak lurus tembok
-      const sf = sp.sf, [tx, tz] = surfPos(sf, sp.s, sp.d), f = camDir(sp.yaw, sp.pitch);
+      const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
       sp.acc += dt; if (sp.acc > .033) { sp.acc = 0; sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } }); }     // unggah draf maks ~30x/dtk
@@ -503,8 +516,9 @@ export function createExt(c) {
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
       if (h) { const r = Math.max(.02, sp.ctl.size / 2 / PPM), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
         sp.can.position.set(cam.position.x + f[0] * .6 + rg[0] * .1, 1.6 + f[1] * .6 - .12, cam.position.z + f[2] * .6 + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z);
-        const g = sp.tools[tl]; if (g) { const rub = tl === 'hapus' ? Date.now() * .018 : 0, a = rub ? Math.cos(rub) * .05 : 0, sc = clamp(sp.ctl.size / 50, .8, 2);   // lap: gerakan menggosok melingkar
-          g.position.set(h.x + rg[0] * a, h.y + (rub ? Math.sin(rub) * .035 : 0), h.z + rg[2] * a); g.rotation.y = Math.atan2(sf.nx, sf.nz); g.rotation.z = rub ? Math.sin(rub) * .25 : -.35; g.scale.set(sc, sc, sc); } }
+        const g = sp.tools[tl]; if (g) { const t = Date.now(), rub = tl === 'hapus' ? Math.cos(t * .018) * .045 : 0, up = tl === 'hapus' ? Math.sin(t * .018) * .03 : 0;   // lap menggosok melingkar
+          g.position.copy(sp.can.position); g.position.x += rg[0] * rub; g.position.y += up + .015; g.position.z += rg[2] * rub; if (g.lookAt) g.lookAt(h.x, h.y, h.z); if (g.rotateX) g.rotateX(tl === 'hapus' ? -.25 : -.75);
+          if (sp.paintCol !== sp.ctl.color) { sp.paintCol = sp.ctl.color; sp.paint.forEach(m => m.material && m.material.color && m.material.color.set && m.material.color.set(sp.ctl.color)); } } }
       c.renderer.clear(); c.renderer.render(scene, cam); return;
     }
     if (st.reveal) { cm.yaw = approach(cm.yaw, st.revealTo, 3.2, dt); if (!auto) { cm.yaw = st.revealTo; st.reveal = 0; } }   // kamera berputar dari depan (lihat toko) ke belakang pemain
