@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/favicon.png"><link rel="apple-touch-icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261219">
+<link rel="stylesheet" href="style.css?v=20261220">
 <script defer src="ftr-track.js" data-site="game"></script></head>
 <body>
 <canvas id="game" aria-label="Toko FVCKTHERULES"></canvas>
@@ -23,8 +23,15 @@
     <span class="grow"></span>
     <button class="hb" id="bPhone" aria-label="Buka HP (Berita & Diskusi)">📱</button>
     <button class="hb" id="bView" aria-label="Ganti sudut pandang">TPV</button>
-    <button class="hb" id="bMute" aria-label="Suara">🔊</button>
-    <button class="hb" id="bCart">TAS <b id="cartN">0</b></button>
+    <button class="hb" id="bMute" aria-label="Suara dan musik" aria-expanded="false">🔊</button>
+    <button class="hb" id="bCart" aria-label="Tas belanja"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="cartN" hidden>0</b></button>
+  </div>
+  <div id="snd" class="off" role="dialog" aria-label="Pemutar musik">
+    <div class="snd-head"><b>Musik &amp; suara</b><button id="sndX" aria-label="Tutup">✕</button></div>
+    <div id="ytBox"><div id="ytP"></div></div>
+    <p id="sndInfo">Belum ada musik yang dipilih admin.</p>
+    <button id="sndMute">🔊  Suara nyala — ketuk untuk mematikan</button>
+    <label class="snd-vol">Volume <input id="sndVol" type="range" min="0" max="100" step="5" value="100"></label>
   </div>
   <div id="prompt" hidden></div>
   <div id="toast" hidden></div>
@@ -64,6 +71,6 @@
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js?v=20261219"></script>
+<script type="module" src="game.js?v=20261220"></script>
 </body>
 </html>

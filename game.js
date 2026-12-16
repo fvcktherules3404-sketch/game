@@ -8,6 +8,7 @@ import { createTryOn } from './tryon.js?v=31';
 import { createExt } from './outdoor.js?v=33';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
+import { createMusic } from './music.js?v=1';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
 let paused = true, started = false, muted = localStorage.getItem('fvckgame.mute') === '1', t = 0;
@@ -20,7 +21,10 @@ function beep(type) {
   const seq = { step: [[90, .03, 'square', .02]], add: [[520, .08], [780, .1]], ding: [[880, .12], [1320, .25]], door: [[160, .12, 'sawtooth'], [110, .2, 'sawtooth']], kick: [[200, .06, 'square'], [140, .08, 'square']] }[type] || [];
   let at = ac.currentTime; seq.forEach(([f, d, w = 'sine', v = .06]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = w; o.frequency.value = f; g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.0001, at + d); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + d); at += d * .9; });
 }
-const setMute = m => { muted = m; localStorage.setItem('fvckgame.mute', m ? '1' : '0'); $('#bMute').textContent = m ? '🔇' : '🔊'; };
+const setMute = m => { muted = m; localStorage.setItem('fvckgame.mute', m ? '1' : '0'); $('#bMute').textContent = m ? '🔇' : '🔊'; music && music.apply(); };
+let music = null;                                    // musik YouTube (music.js), dibuat setelah setMute siap
+
+const setCartN = n => { const e = $('#cartN'); e.textContent = n > 99 ? '99+' : n; e.hidden = !n; $('#bCart').setAttribute('aria-label', 'Tas belanja, ' + (n || 0) + ' barang'); };
 
 /* ---------- toast & dialog ---------- */
 let tt; function toast(m) { const e = $('#toast'); e.textContent = m; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 2600); }
@@ -770,7 +774,7 @@ const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse
 <div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
-  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; beep('door'); setMute(muted);
+  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; beep('door'); setMute(muted); music && music.start();
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
 phone = initPhone({ onOpen: () => { paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
@@ -787,20 +791,20 @@ $('#bMenu').onclick = () => showRaw('MENU', `${howHTML}<div class="lbl">AKUN</di
 document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); });
 document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); if (e.target.id === 'mOut') { e.target.disabled = true; const ok = await logout(); toast(ok ? 'Kamu sudah logout' : 'Logout gagal, coba lagi'); $('#bMenu').onclick(); } });
 $('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { cartCount() ? openCheckout() : cashier(); };
-$('#bMute').onclick = () => setMute(!muted);
+music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
 
 bindPay({ onSnap: a => { rPause = a; } });                  // popup Midtrans terbuka: berhenti menggambar 3D (hemat baterai/GPU, popup lebih mulus)
 bindUI({
   toast, beep,
   onChange: open => { paused = open || !started; if (open) { for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); } },
-  onCart: n => { $('#cartN').textContent = n; }
+  onCart: n => setCartN(n)
 });
 const load = $('#loadState');
 initShop(st => {
   load.className = 'load ' + (st === 'ok' ? 'ok' : st === 'error' ? 'err' : '');
   load.querySelector('span').textContent = st === 'ok' ? `${S.products.length} produk${S.acc.length ? ' + ' + S.acc.length + ' aksesoris' : ''} siap` : st === 'error' ? 'Katalog gagal dimuat — coba muat ulang. Atau belanja di toko utama.' : 'Memuat katalog…';
-}).then(() => { $('#cartN').textContent = cartCount(); });
-$('#cartN').textContent = cartCount();
+}).then(() => setCartN(cartCount()));
+setCartN(cartCount());
 if (location.search.includes('debug')) window.__g = { pl, cam, ball };
 
 if (!renderer) { $('#bPlay').onclick = () => openCatalog('all'); setTimeout(() => { const l = $('#loadState span'); if (l && !/3D error/.test(l.textContent)) l.textContent = 'WebGL/Three.js tidak tersedia — memakai KATALOG CEPAT.'; }, 300); }
