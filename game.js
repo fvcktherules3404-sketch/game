@@ -602,6 +602,9 @@ function nearest() {
 function interact() { if (autoW) return; if (paused || $('#say')) return closeSay(); if (ext && ext.active) return ext.interact(); const s = nearest(); if (s) s.go(); }
 $('#prompt').addEventListener('pointerdown', tapAct);
 
+const PR = .35;
+const hitAt = (x, z) => { for (const [a, b, c, d] of solids) { const qx = Math.max(a, Math.min(x, c)), qz = Math.max(b, Math.min(z, d)); if (Math.hypot(x - qx, z - qz) < PR - 1e-6) return true; } return false; };
+function pushOut() { for (const [a, b, c, d] of solids) { const qx = Math.max(a, Math.min(pl.x, c)), qz = Math.max(b, Math.min(pl.z, d)), ddx = pl.x - qx, ddz = pl.z - qz, dist = Math.hypot(ddx, ddz); if (dist < PR - 1e-6) { if (dist > 1e-4) { pl.x = qx + ddx / dist * PR; pl.z = qz + ddz / dist * PR; } else pl.x = a - PR; } } }
 function update(dt) {
   if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused }); return; }
   if (storeAuto(dt)) return;
@@ -612,12 +615,13 @@ function update(dt) {
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
     pl.moving = m > .15;
     if (pl.moving) {
-      pl.x += dx * 3.4 * dt; pl.z += dz * 3.4 * dt;
+      const ox = pl.x, oz = pl.z; let nx = ox + dx * 3.4 * dt, nz = oz + dz * 3.4 * dt;
+      if (!hitAt(ox, oz) && hitAt(nx, nz)) { if (!hitAt(nx, oz)) nz = oz; else if (!hitAt(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }   // menyusur benda, bukan menembus lalu didorong balik (penyebab getar)
+      pl.x = nx; pl.z = nz;
       let da = Math.atan2(dx, dz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 12);
       const w0 = pl.walk; pl.walk += dt * 8; if (Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) beep('step');
     }
-    for (const [a, b, c, d] of solids) { const nx = Math.max(a, Math.min(pl.x, c)), nz = Math.max(b, Math.min(pl.z, d)), ddx = pl.x - nx, ddz = pl.z - nz, dist = Math.hypot(ddx, ddz);
-      if (dist < .35) { if (dist > 1e-4) { pl.x = nx + ddx / dist * .35; pl.z = nz + ddz / dist * .35; } else { pl.x = a - .35; } } }
+    for (let k = 0; k < 6 && hitAt(pl.x, pl.z); k++) pushOut();      // hanya bila benar-benar terjebak di dalam benda (mis. baru muncul)
     pl.x = Math.max(-RW + .1, Math.min(RW - .1, pl.x)); pl.z = Math.max(RZN + .1, Math.min(RZP, pl.z));
     const n = nearest(), p = $('#prompt'); hot = n && n.h || null;
     if (n) { p.textContent = document.body.classList.contains('is-touch') ? n.t.replace('PRESS E', 'TAP') : n.t; p.hidden = false; } else p.hidden = true;
@@ -628,7 +632,7 @@ function update(dt) {
 }
 
 /* ---------- kamera + gambar tiap frame ---------- */
-const camPos = THREE ? new THREE.Vector3() : null, camTar = THREE ? new THREE.Vector3() : null; let camInit = false, lastFP = false, frameNo = 0, photoT = 0;
+const camPos = THREE ? new THREE.Vector3() : null, camTar = THREE ? new THREE.Vector3() : null; let camInit = false, camD = 2.5, lastFP = false, frameNo = 0, photoT = 0;
 function updateCamera(dt) {
   if (tryOn && tryOn.active) { tryOn.update(); return; }
   const act = started, yaw = act ? cam.yaw : t * .15, fpv = fp && act;
@@ -645,10 +649,10 @@ function updateCamera(dt) {
   } else {
     const dist0 = act ? 2.5 : 5.4, off = act ? .38 : 0, ty = act ? 1.5 : 1.3;
     const inside = (x, y, z) => x > -7.75 && x < 7.75 && z > -5.8 && z < 5.8 && y > .3 && y < 3.2;
-    let d = dist0, cx = 0, cy = 0, cz = 0;
-    for (; d > .5; d -= .1) { cx = px - dir[0] * d + rgt[0] * off; cy = ty - dir[1] * d; cz = pz - dir[2] * d + rgt[2] * off; if (inside(cx, cy, cz)) break; }
+    let dF = dist0; for (; dF > .5; dF -= .02) { if (inside(px - dir[0] * dF + rgt[0] * off, ty - dir[1] * dF, pz - dir[2] * dF + rgt[2] * off)) break; }
+    if (!camInit) { camD = dF; camInit = true; } else camD += (dF - camD) * (dF < camD ? 1 : 1 - Math.exp(-dt * 6));   // mendekat langsung (tak tembus tembok), menjauh pelan; posisi kamera menempel pemain (tanpa lag = tanpa getar)
     camTar.set(px + rgt[0] * off, ty, pz + rgt[2] * off);
-    if (!camInit) { camPos.set(cx, cy, cz); camInit = true; } else camPos.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-dt * 14));
+    camPos.set(px - dir[0] * camD + rgt[0] * off, ty - dir[1] * camD, pz - dir[2] * camD + rgt[2] * off);
     camera.position.copy(camPos); camera.lookAt(camTar);
   }
 }
@@ -665,7 +669,7 @@ function render(dt) {
   if (t - photoT > .5) { photoT = t; photoTick(); }
   const n = cartCount(); if (n !== lastCart) { lastCart = n; drawScreen(); }
   updateCamera(dt);
-  if (Q > 0 && (frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;      // bayangan diperbarui tiap 2 frame
+  if (Q > 0 && (pl.moving || (frameNo & 3) === 0)) renderer.shadowMap.needsUpdate = true; frameNo++;      // bayangan diperbarui tiap 2 frame
   renderer.clear(); renderer.render(scene, camera);
   if (fpv) { renderer.clearDepth(); renderer.render(HS, camera); }
   if (ext) ext.afterRender();                 // ambil potret frame untuk cross-dissolve (bila ada peralihan menunggu)
