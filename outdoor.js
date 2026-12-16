@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=7';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=8';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -430,7 +430,7 @@ export function createExt(c) {
   }
   if (c.cv && c.cv.addEventListener) {
     c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); if (sp.ctl.mode === 'hand') { sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } const h = sprayHit(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ctl.begin(h.px, h.py); } return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
-    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw = clamp(sp.yaw + (e.clientX - sp.look.x) * .006, sp.yaw0 - 1.3, sp.yaw0 + 1.3); sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
+    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw = clamp(sp.yaw + (e.clientX - sp.look.x) * .006, sp.yaw0 - 1.3, sp.yaw0 + 1.3); sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
     const up = e => { if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { pen.drag = null; shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
