@@ -1,4 +1,4 @@
-// spray.js v2 - editor grafiti gaya ibisPaint, melukis LANGSUNG di tembok 3D: jari di layar = sinar ke tembok.
+// spray.js v3 (tipe semprot + ukuran ikut kecepatan + undo instan) | v2 - editor grafiti gaya ibisPaint, melukis LANGSUNG di tembok 3D: jari di layar = sinar ke tembok.
 // Dipakai outdoor.js. Tidak bergantung THREE. Bagian murni (geometri sinar, goresan, kotak) diuji di Node.
 // Skala piksel tembok = skala server: PPM piksel per meter (24 m = 4096 px).
 // Goresan disimpan sebagai titik; tampilan layar, undo, dan PNG yang dikirim ke server dibuat dari titik yang sama.
@@ -7,11 +7,32 @@
 import { splitBox } from './wall.js?v=2';
 export const PPM = 4096 / 24;
 export const TOOLS = {
-  pilox: { name: 'Pilox', kind: 'spray', min: 10, max: 140, def: 46 },
+  pilox: { name: 'Pilox', kind: 'spray', min: 4, max: 200, def: 40 },
   kuas: { name: 'Kuas', kind: 'path', min: 3, max: 90, def: 18 },
   pena: { name: 'Pena', kind: 'path', min: 2, max: 24, def: 5 },
   hapus: { name: 'Penghapus', kind: 'erase', min: 6, max: 120, def: 34 }
 };
+// KATALOG CAP pilox (ujung kaleng). Lebar = lebar cat nyata dalam cm (dari tabel Montana, tabel cap umum, dan cap Jepang "female");
+// geser slider = jarak semprot (dekat = tipis, jauh = lebar) dalam rentang cap itu. Tembok = 0,586 cm/piksel, jadi garis < 1 cm digambar ~1 cm.
+// hard = kekerasan tepi (1 = tajam, 0 = tepi lembut lebar), gap = jarak stempel (x diameter), sw = penyusutan lebar saat jari kencang,
+// drip = ms menahan sebelum menetes. Tanpa bintik/percikan: cat selalu padat dengan tepi halus seperti pilox asli.
+const CM = PPM / 100, TIER = {
+  hair: { hard: .92, core: 1, gap: .07, sw: .2, drip: 2200 }, thin: { hard: .85, core: 1, gap: .08, sw: .3, drip: 1500 }, mid: { hard: .72, core: 1, gap: .08, sw: .35, drip: 950 },
+  fat: { hard: .5, core: .95, gap: .08, sw: .35, drip: 600 }, soft: { hard: .28, core: .9, gap: .08, sw: .35, drip: 600 }, smooth: { hard: .38, core: .95, gap: .07, sw: .3, drip: 700 },
+  vortex: { hard: 0, core: .55, gap: .06, sw: .75, drip: 500, fd: 0, near: 1 }, fan: { hard: 0, core: .6, gap: .06, sw: .6, drip: 600, fd: 0, near: 1 }, haze: { hard: 0, core: .4, gap: .05, sw: .75, drip: 450, fd: 0, near: 1 } };
+const cap = (grp, name, lo, hi, tier, est) => { const min = Math.max(1.6, lo * CM), max = Math.max(min + .2, hi * CM); return Object.assign({ grp, name, lo, hi, est: !!est, min, max, def: Math.round((min + (max - min) * .4) * 10) / 10 }, TIER[tier]); };
+export const NOZ = {
+  g_ultra: cap('Cap umum', 'Ultra Thin', .8, 1, 'hair'), g_thin: cap('Cap umum', 'Thin', 1.3, 3.8, 'thin'), g_medium: cap('Cap umum', 'Medium', 3.8, 7.6, 'mid'),
+  g_fat: cap('Cap umum', 'Fat', 10, 12.7, 'fat'), g_xfat: cap('Cap umum', 'Extra Fat', 17.8, 20.3, 'fat'),
+  m1: cap('Montana Level', 'L1 Ultra Skinny', .4, 1.5, 'hair'), m2: cap('Montana Level', 'L2 Fine Skinny', .6, 2.5, 'hair'), m3: cap('Montana Level', 'L3 Skinny', 1, 4, 'thin'),
+  m4: cap('Montana Level', 'L4 Soft Fat', 3, 10, 'soft'), m5: cap('Montana Level', 'L5 Wide Fat', 4, 15, 'fat'), m6: cap('Montana Level', 'L6 Ultra Fat', 5, 25, 'fat'),
+  j1: cap('Japan / Female caps', 'Super Skinny', .5, 2, 'hair', 1), j2: cap('Japan / Female caps', 'Skinny', 1, 4, 'thin', 1), j3: cap('Japan / Female caps', 'Smooth Fat', 3, 10, 'smooth', 1),
+  j4: cap('Japan / Female caps', 'Fat', 4, 12, 'fat', 1), j5: cap('Japan / Female caps', 'Slow Line Smooth Fat', 2, 8, 'smooth', 1),
+  v1: cap('Nyebar (Vortex)', 'Vortex Small', 5, 15, 'vortex', 1), v2: cap('Nyebar (Vortex)', 'Vortex', 10, 30, 'vortex', 1), v3: cap('Nyebar (Vortex)', 'Vortex Wide', 20, 45, 'haze', 1),
+  v4: cap('Nyebar (Vortex)', 'Soft Fan', 4, 14, 'fan', 1), v5: cap('Nyebar (Vortex)', 'Airbrush Haze', 12, 35, 'haze', 1)
+};
+export const NOZ_KEYS = Object.keys(NOZ);
+export const DEF_NOZ = 'g_medium';
 export const BRUSH = TOOLS;                                     // nama lama, tetap diekspor
 export const PALETTE = ['#111111', '#ffffff', '#8a8a8a', '#c9c9c9', '#e0201b', '#ff5a1f', '#ff7a00', '#ffb000', '#ffd400', '#e8ff3a', '#9be21a', '#39ff14',
   '#0b6b3a', '#14a85a', '#14c8b4', '#00e5ff', '#4fb6ff', '#1f7be0', '#1f4fd8', '#16208f', '#7a2fd0', '#b14cff', '#e8159a', '#ff5fa8',
@@ -29,23 +50,25 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 export function hash(seed, i, k = 0) { let h = (seed ^ Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(k + 7, 0x85EBCA6B)) >>> 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b) >>> 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b) >>> 0; h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 // ---- menggambar goresan ke ctx (koordinat = piksel tembok; transform sudah diatur pemanggil) ----
 const spr = new Map();
-function sprite(color, r) {                                       // stempel bulat lembut (tengah pekat, tepi memudar), di-cache
-  r = Math.max(2, Math.round(r)); const key = color + '|' + r; let c = spr.get(key); if (c) return c;
+const qr = r => { r = Math.max(2, r); return r < 8 ? Math.round(r) : Math.round(Math.pow(2, Math.round(Math.log2(r) * 4) / 4)); };
+function sprite(color, r, hard = .5) {                           // stempel bulat (inti pekat, tepi memudar sesuai kekerasan), di-cache; jari-jari dikuantisasi agar cache tidak meledak
+  r = qr(r); const key = color + '|' + r + '|' + hard; let c = spr.get(key); if (c) return c;
   if (typeof document === 'undefined') return null; c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext && c.getContext('2d'); if (!g || !g.createRadialGradient) return null;
-  const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null; gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.5, `rgba(${R},${G},${B},.9)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
-  g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); if (spr.size > 90) spr.clear(); spr.set(key, c); return c;
+  const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null;
+  gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.15 + .75 * hard, `rgba(${R},${G},${B},.85)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); if (spr.size > 160) spr.clear(); spr.set(key, c); return c;
 }
 export function drawStroke(g, s, from = 0) {
   const T = TOOLS[s.tool]; if (!T || !s.pts.length) return;
   if (T.kind === 'spray') {
-    const r = s.size / 2, rr = Math.max(2, Math.round(r));
+    // titik = [x, y, tetes(0/1), faktorLebar, faktorKepekatan]. Cat padat, tepi halus (tanpa bintik). Kencang = sedikit lebih tipis & ringan.
+    const N = NOZ[s.noz] || NOZ[DEF_NOZ], R = s.size / 2, A = Math.min(1, s.a);
     for (let i = from; i < s.pts.length; i++) {
-      const p = s.pts[i];
-      if (p[2]) { g.globalAlpha = Math.min(1, s.a); g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], Math.max(1.2, s.size * .07), 0, 6.283); g.fill(); continue; }   // tetesan
-      const sp = sprite(s.color, r); g.globalAlpha = Math.min(1, s.a * .55);
-      if (sp) g.drawImage(sp, p[0] - rr, p[1] - rr, rr * 2, rr * 2); else { g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], r * .8, 0, 6.283); g.fill(); }
-      g.globalAlpha = Math.min(1, s.a * .8); g.fillStyle = s.color;                      // percikan kecil di tepi
-      for (let k = 0; k < 3; k++) { const an = hash(s.seed, i, k) * 6.283, d = (.55 + hash(s.seed, i, k + 9) * .7) * r, q = .7 + hash(s.seed, i, k + 19) * 1.5; g.beginPath(); g.arc(p[0] + Math.cos(an) * d, p[1] + Math.sin(an) * d, q, 0, 6.283); g.fill(); }
+      const p = s.pts[i], w = p[3] == null ? 1 : p[3], fa = p[4] == null ? 1 : p[4];
+      if (p[2]) { g.globalAlpha = A; g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], Math.max(1, s.size * .06 * w), 0, 6.283); g.fill(); continue; }   // tetesan
+      const r = Math.max(.8, R * w), sp = sprite(s.color, r, N.near ? Math.round(Math.min(.85, N.hard + (1 - w) * .9) * 10) / 10 : N.hard);   // cap nyebar: dekat (tipis) = tepi lebih tajam, jauh (lebar) = menyebar lembut
+       g.globalAlpha = Math.min(1, A * N.core * .6 * fa);
+      if (sp) g.drawImage(sp, p[0] - r, p[1] - r, r * 2, r * 2); else { g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], r * .85, 0, 6.283); g.fill(); }
     }
     g.globalAlpha = 1; return;
   }
@@ -54,6 +77,12 @@ export function drawStroke(g, s, from = 0) {
   if (pts.length === 1) { g.beginPath(); g.arc(pts[0][0], pts[0][1], s.size / 2, 0, 6.283); g.fill(); }
   else { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2); const l = pts[pts.length - 1]; g.lineTo(l[0], l[1]); g.stroke(); }
   g.restore();
+}
+// goresan contoh untuk preview kartu tipe semprot: kiri pelan (tebal) -> kanan kencang (tipis). Murni, diuji di Node.
+export function demoStroke(key, size, W, H) {
+  const N = NOZ[key] || NOZ[DEF_NOZ], pts = [], x0 = W * .1, x1 = W * .9; let x = x0, t = 0;
+  while (x < x1) { t = (x - x0) / (x1 - x0); const w = 1 - N.sw * t * .7, a = 1 - (N.fd == null ? .12 : N.fd) * t * .8; pts.push([x, H / 2 + Math.sin(t * 6.283) * H * .22, 0, w, a]); x += Math.max(.6, size * w * N.gap); }
+  return { tool: 'pilox', noz: key, color: '#f2f2ea', a: 1, size, seed: 7, pts };
 }
 export const replayStroke = (c, s) => drawStroke(c, s, 0);
 // ---- sinar kamera -> bidang tembok ----
@@ -75,7 +104,7 @@ export function hitSurf(sf, pos, dir) {
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 export function strokeBox(strokes, W, H) {
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
-  strokes.forEach(s => { if (s.tool === 'hapus') return; const r = (s.size || 10) * .85 + 3; s.pts.forEach(p => { a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
+  strokes.forEach(s => { if (s.tool === 'hapus') return; const r = (s.size || 10) * (NOZ[s.noz] && NOZ[s.noz].near ? 1.1 : .85) + 3; s.pts.forEach(p => { a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
   if (a > c) return null; a = Math.max(0, Math.floor(a)); b = Math.max(0, Math.floor(b)); c = Math.min(W, Math.ceil(c)); d = Math.min(H, Math.ceil(d));
   return c - a >= 2 && d - b >= 2 ? { x: a, y: b, w: c - a, h: d - b } : null;
 }
@@ -90,35 +119,48 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
 }
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
 export function createSpray(o) {
-  const S = { mode: 'pen', tool: 'pilox', color: '#e8ff3a', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false }, W = o.W, H = o.H;
-  Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; });
-  try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx2')) || 'null'); if (sv) {
-    if (TOOLS[sv.tool]) S.tool = sv.tool; if (normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.stab;
-    Object.keys(TOOLS).forEach(k => { const v = sv.sizes && sv.sizes[k]; if (v >= TOOLS[k].min && v <= TOOLS[k].max) S.sizes[k] = v; }); if (Array.isArray(sv.recent)) S.recent = sv.recent.map(normHex).filter(Boolean).slice(0, 10); } } catch (e) { }
-  S.size = S.sizes[S.tool];
-  S.save = () => { try { localStorage.setItem('fvck.gx2', JSON.stringify({ tool: S.tool, color: S.color, alpha: S.alpha, stab: S.stab, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
-  S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[t]; S.save(); };
-  S.setSize = v => { const T = TOOLS[S.tool]; S.size = Math.max(T.min, Math.min(T.max, Math.round(v))); S.sizes[S.tool] = S.size; S.save(); };
+  const S = { mode: 'pen', tool: 'pilox', noz: DEF_NOZ, speed: .7, color: '#e8ff3a', alpha: 1, stab: 3, sizes: {}, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false, onStroke: null, v: 0, vs: 0, w: 1, fa: 1, nb: 0, nd: 0, t: 0 }, W = o.W, H = o.H;
+  const sk = () => S.tool === 'pilox' ? 'pilox:' + S.noz : S.tool, range = () => S.tool === 'pilox' ? NOZ[S.noz] : TOOLS[S.tool];
+  Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; }); NOZ_KEYS.forEach(k => { S.sizes['pilox:' + k] = NOZ[k].def; });
+  try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx3')) || 'null'); if (sv) {
+    if (TOOLS[sv.tool]) S.tool = sv.tool; if (NOZ[sv.noz]) S.noz = sv.noz; if (normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.stab; if (sv.speed >= 0 && sv.speed <= 1) S.speed = sv.speed;
+    Object.keys(S.sizes).forEach(k => { const v = sv.sizes && sv.sizes[k], R = k.indexOf('pilox:') === 0 ? NOZ[k.slice(6)] : TOOLS[k]; if (v >= R.min && v <= R.max) S.sizes[k] = v; }); if (Array.isArray(sv.recent)) S.recent = sv.recent.map(normHex).filter(Boolean).slice(0, 10); } } catch (e) { }
+  S.size = S.sizes[sk()]; S.range = range;
+  S.save = () => { try { localStorage.setItem('fvck.gx3', JSON.stringify({ tool: S.tool, noz: S.noz, color: S.color, alpha: S.alpha, stab: S.stab, speed: S.speed, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
+  S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[sk()]; S.save(); };
+  S.setNoz = n => { if (!NOZ[n]) return; S.noz = n; S.tool = 'pilox'; S.size = S.sizes[sk()]; S.save(); };
+  S.setSize = v => { const T = range(); S.size = Math.max(T.min, Math.min(T.max, Math.round(v * 10) / 10)); S.sizes[sk()] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
   S.setStab = v => { S.stab = Math.max(0, Math.min(10, Math.round(v))); S.save(); };
-  S.setColor = h => { const n = normHex(h); if (!n) return false; S.color = n; if (S.tool === 'hapus') { S.tool = 'pilox'; S.size = S.sizes.pilox; } S.recent = [n, ...S.recent.filter(x => x !== n)].slice(0, 10); S.save(); return true; };
-  const push = (x, y, f = 0) => S.cur.pts.push([x, y, f]);
+  S.setSpeed = v => { S.speed = Math.max(0, Math.min(1, v)); S.save(); };
+  S.setColor = h => { const n = normHex(h); if (!n) return false; S.color = n; if (S.tool === 'hapus') { S.tool = 'pilox'; S.size = S.sizes[sk()]; } S.recent = [n, ...S.recent.filter(x => x !== n)].slice(0, 10); S.save(); return true; };
   const lineTo = (x, y) => {
     const c = S.cur, l = c.pts[c.pts.length - 1], d = Math.hypot(x - l[0], y - l[1]), from = c.pts.length;
-    if (c.tool === 'pilox') { const st = Math.max(2, c.size * .12), n = Math.floor(d / st); for (let i = 1; i <= n; i++) push(l[0] + (x - l[0]) / d * st * i, l[1] + (y - l[1]) / d * st * i); }
-    else if (d >= 1.5) push(x, y);
+    if (c.tool === 'pilox') {
+      const N = NOZ[c.noz] || NOZ[DEF_NOZ], vs = S.vs * S.speed;                                   // pelan: lebar penuh + pekat; kencang: tipis + bening + stempel merenggang
+      S.w += ((1 - N.sw * vs) - S.w) * .35; S.fa += ((1 - (N.fd == null ? .12 : N.fd) * vs) - S.fa) * .35;                // dihaluskan agar tidak patah-patah
+      const st = Math.max(.5, c.size * S.w * N.gap), n = Math.floor(d / st);
+      for (let i = 1; i <= n; i++) c.pts.push([l[0] + (x - l[0]) / d * st * i, l[1] + (y - l[1]) / d * st * i, 0, +S.w.toFixed(3), +S.fa.toFixed(3)]);
+    } else if (d >= 1.5) c.pts.push([x, y, 0]);
     if (c.pts.length > from) o.sink.seg(c, from);
   };
   S.begin = (px, py) => {
     S.end(); const seed = Math.random() * 4e9 | 0;
-    S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0]] }; S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.lastMove = Date.now(); S.nd = 0;
+    S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, 1, 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz;
+    S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.t = S.lastMove = Date.now(); S.nd = 0; S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
     o.sink.begin(S.cur); o.sink.seg(S.cur, 0);
-    if (S.cur.tool === 'pilox') S.drip = setInterval(() => {              // tahan jari tanpa bergerak = cat menetes
-      const c = S.cur; if (!c || Date.now() - S.lastMove < 320 || S.nd > 170) return; const l = c.pts[c.pts.length - 1], from = c.pts.length; S.nd++; c.pts.push([l[0], l[1] + 1.4, 1]); o.sink.seg(c, from); }, 90);
+    if (S.onStroke) S.onStroke();                                          // tombol Undo langsung aktif begitu mulai menyemprot
+    if (S.cur.tool === 'pilox') S.drip = setInterval(() => {              // tahan jari: cat menumpuk (makin pekat/lebar), lalu menetes
+      const c = S.cur; if (!c) return; const hold = Date.now() - S.lastMove, N = NOZ[c.noz] || NOZ[DEF_NOZ], l = c.pts[c.pts.length - 1], from = c.pts.length; if (hold < 140) return;
+      if (hold < N.drip) { if (S.nb >= 14) return; S.nb++; c.pts.push([l[0], l[1], 0, Math.min(1.25, 1 + S.nb * .018), .85]); o.sink.seg(c, from); return; }
+      if (S.nd > Math.round(40 + c.size * 1.2)) return; S.nd++; c.pts.push([l[0], l[1] + 1 + Math.min(1.6, S.nd * .03), 1, Math.max(.35, 1 - S.nd * .007), 1]); o.sink.seg(c, from); }, 90);
   };
   S.move = (px, py) => {
-    if (!S.cur) return; S.raw = [px, py]; S.lastMove = Date.now(); S.nd = 0;
-    const k = 1 / (1 + S.stab * 1.15); S.f[0] += (px - S.f[0]) * k; S.f[1] += (py - S.f[1]) * k; lineTo(S.f[0], S.f[1]);      // stabilizer: titik mengejar jari
+    if (!S.cur) return; const now = Date.now(), dt = Math.max(8, now - S.t), p0 = [S.f[0], S.f[1]];
+    if (Math.hypot(px - S.raw[0], py - S.raw[1]) >= 1.2) { S.lastMove = now; S.nd = 0; S.nb = 0; } S.raw = [px, py];
+    const k = 1 / (1 + S.stab * 1.15); S.f[0] += (px - S.f[0]) * k; S.f[1] += (py - S.f[1]) * k;      // stabilizer: titik mengejar jari
+    S.v = S.v * .65 + Math.hypot(S.f[0] - p0[0], S.f[1] - p0[1]) / dt * 1000 * .35; S.vs = Math.max(0, Math.min(1, (S.v - 120) / 980)); S.t = now;   // kecepatan goresan (px tembok/detik)
+    lineTo(S.f[0], S.f[1]);
   };
   S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.cur && S.raw && S.stab > 0) lineTo(S.raw[0], S.raw[1]); S.cur = null; };    // ujung goresan menyusul ke posisi jari
   const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); };
@@ -147,6 +189,10 @@ const ICON = {
 };
 const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
 export const GX_CSS = `body.gxon .hud-top{display:none!important}
+.gx-noz{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.gx-nz{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 7px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:600 11px system-ui}
+.gx-nz.on{background:rgba(232,255,58,.16);box-shadow:inset 0 0 0 1.5px #e8ff3a;color:#e8ff3a}.gx-nz small{font:500 9px system-ui;opacity:.6}.gx-nz canvas{width:100%;height:40px;border-radius:8px;background:#0b0b0d}
+.gx-note{margin:-4px 2px 6px;font-size:11px;opacity:.55}
 .gx{position:fixed;inset:0;z-index:55;pointer-events:none;font:13px/1.2 system-ui,-apple-system,sans-serif;color:#f4f4ee;-webkit-user-select:none;user-select:none}
 .gx *{box-sizing:border-box}
 .gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:4px;padding:6px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
@@ -171,14 +217,14 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   if (document.body.classList) document.body.classList.add('gxon');
   const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
   top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
-  let open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
+  let unB = null, reB = null, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
   const say = t => { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; clearTimeout(msgT); if (t) msgT = setTimeout(() => { msg.style.display = 'none'; }, 3800); };
   const mk = (tag, cls, html, f) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (f) e.onclick = f; return e; };
   function drawTop() {
     top.textContent = '';
     const close = mk('button', 'gx-b' + (o.closeArmed ? ' warn' : ''), svg('x'), () => o.onClose && o.onClose()); close.title = o.closeArmed ? 'Buang & keluar' : 'Selesai';
     const un = mk('button', 'gx-b', svg('undo'), () => { if (!S.undo()) say('Tidak ada yang di-undo.'); drawTop(); }), re = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); drawTop(); });
-    un.disabled = !S.strokes.length; re.disabled = !S.redo.length;
+    un.disabled = !S.strokes.length; re.disabled = !S.redo.length; unB = un; reB = re;
     const hand = mk('button', 'gx-b' + (S.mode === 'hand' ? ' on' : ''), svg('hand'), () => { S.end(); S.mode = S.mode === 'hand' ? 'pen' : 'hand'; say(S.mode === 'hand' ? 'Mode tangan: geser jari untuk menoleh & naik-turun' : 'Mode gambar: geser jari untuk melukis'); drawTop(); }); hand.title = 'Tangan: geser kamera';
     const tool = mk('button', 'gx-b' + (open === 'tool' ? ' on' : ''), svg(S.tool, 22), () => toggle('tool')); tool.title = TOOLS[S.tool].name;
     const col = mk('button', 'gx-b' + (open === 'color' ? ' on' : ''), '<span class="gx-sw" style="background:' + S.color + '"></span>', () => toggle('color')); col.title = 'Warna';
@@ -195,10 +241,19 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     panel.textContent = ''; panel.hidden = !open; if (!open) return;
     if (open === 'tool') {
       const g = mk('div', 'gx-tools'); Object.keys(TOOLS).forEach(k => g.append(mk('button', 'gx-tile' + (S.tool === k ? ' on' : ''), svg(k, 26) + '<span>' + TOOLS[k].name + '</span>', () => { S.setTool(k); build(); drawTop(); })));
-      const T = TOOLS[S.tool]; panel.append(g,
-        slider('Ukuran', '', T.min, T.max, 1, S.size, v => (v / PPM * 100).toFixed(1) + ' cm', v => { S.setSize(v); }),
+      panel.append(g);
+      if (S.tool === 'pilox') {                                           // pilihan tipe semprot, tiap kartu = preview goresan pelan -> kencang
+        const lum = (c => c[0] * .3 + c[1] * .59 + c[2] * .11)(hex2rgb(S.color)); let grp = '', nz = null;
+        NOZ_KEYS.forEach(k => { const N = NOZ[k]; if (N.grp !== grp) { grp = N.grp; panel.append(mk('div', 'gx-h', 'Cap · ' + grp)); nz = mk('div', 'gx-noz'); panel.append(nz); }
+          const b = mk('button', 'gx-nz' + (S.noz === k ? ' on' : ''), '<canvas width="120" height="48"></canvas><span>' + N.name + '</span><small>' + N.lo + '–' + N.hi + ' cm' + (N.est ? ' *' : '') + '</small>', () => { S.setNoz(k); build(); drawTop(); }); const cv = b.firstChild, cg = cv && cv.getContext && cv.getContext('2d');
+          if (cg) { const st = demoStroke(k, Math.max(1.6, Math.min(22, N.def / PPM * 100 * .9)), 120, 48); st.color = lum > 70 ? S.color : '#f2f2ea'; drawStroke(cg, st, 0); } nz.append(b); });
+        panel.append(mk('div', 'gx-note', '* lebar perkiraan (tidak tertulis di gambar sumber)'));
+      }
+      const T = S.range(); panel.append(
+        slider('Ukuran / jarak', '', T.min, T.max, S.tool === 'pilox' ? .1 : 1, S.size, v => (v / PPM * 100).toFixed(1) + ' cm', v => { S.setSize(v); }),
         slider('Opasitas', '', 5, 100, 1, Math.round(S.alpha * 100), v => v + '%', v => S.setAlpha(v / 100)),
         slider('Stabilizer', 'stab', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v)));
+      if (S.tool === 'pilox') panel.append(slider('Kecepatan', '', 0, 100, 1, Math.round(S.speed * 100), v => v ? v + '%' : 'mati', v => S.setSpeed(v / 100)), mk('div', 'gx-note', 'Pelan = selebar cap · kencang = sedikit lebih tipis. Tahan = cat menumpuk lalu menetes.'));
       return;
     }
     const tabs = mk('div', 'gx-tabs'); [['palet', 'Palet'], ['roda', 'Roda warna']].forEach(([k, n]) => tabs.append(mk('button', 'gx-b' + (tab === k ? ' on' : ''), n, () => { tab = k; build(); }))); panel.append(tabs);
@@ -237,6 +292,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     cv.addEventListener('pointermove', e => { if (mode) upd(e); }); const end = () => { mode = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     return { draw };
   }
+  S.onStroke = () => { if (unB && (unB.disabled || !reB.disabled)) drawTop(); };   // Undo muncul seketika saat goresan pertama dimulai
   drawTop(); document.body.appendChild(el);
-  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { el.remove(); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
+  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { S.onStroke = null; el.remove(); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
 }
