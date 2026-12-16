@@ -1,6 +1,6 @@
 // shop.js — katalog, tas, checkout, kasir. Memakai firebase.js milik website utama (saveOrder, listenProduk, voucher, auth).
 // TIDAK ada katalog/harga/ID order buatan sendiri: semua dari Firestore project fvcktherules-store.
-import { mulaiBayar, isPaying, payApi, tampilLoadingBayar, sembunyiLoadingBayar, statusNorm, waitText } from './pay.js?v=20261050';
+import { mulaiBayar, isPaying, payApi, tampilLoadingBayar, sembunyiLoadingBayar, statusNorm, waitText } from './pay.js?v=20261051';
 export const MAIN_ORIGIN = 'https://fucktherules.my.id';
 const FB_URL = MAIN_ORIGIN + '/firebase.js?v=20261045';          // modul yang sama dengan website utama (satu sumber kebenaran; versi disamakan dgn script.js utama)
 const GAS_ORDER_BACKUP = 'https://script.google.com/macros/s/AKfycbypW_Y9MnUwXrC0kePXDn-IkSmYW23a5--sMcjzLBahNcXsq9XXsmP3MSPYYnKBd3x56g/exec';
@@ -331,7 +331,7 @@ function validasiPay() {
 let payTok = 0;
 async function openPay() {
   const tok = ++payTok;
-  T('bayar_buka');
+  T('bayar_buka', 'F');
   show('KASIR — BAYAR', '<div class="msg">Memuat pengaturan pembayaran…</div>', () => openCheckout()); view = 'pay';
   payS = null;
   try { if (S.fb.getPaymentSettings && S.fb.hitungMinDP) payS = await S.fb.getPaymentSettings(); } catch (e) { console.warn('pengaturan bayar', e); }
@@ -456,7 +456,7 @@ async function hasilBayar(r, res) {
   if (res.status) r.status = res.status;
   if (res.type === 'success' || res.type === 'pending') {
     if (statusNorm(r.status) === 'pending') await refreshRec(r);      // sync gagal / webhook belum masuk: baca dokumen lacak
-    const [t, m] = statusMsg(r); setMsg(t, m); T(t === 'ok' ? 'bayar_ok' : 'bayar_tunggu');
+    const [t, m] = statusMsg(r); setMsg(t, m);
     if (t === 'ok') { ui.beep('ding'); ui.toast(statusNorm(r.status) === 'lunas' ? '✓ Pembayaran berhasil' : '✓ DP berhasil dibayar'); } else ui.toast('Menunggu pembayaran…');
   } else if (res.type === 'close') setMsg('wait', waitText('F'));
   else setMsg('err', res.message || 'Gagal memulai pembayaran.');
@@ -467,7 +467,7 @@ async function cekStatus() {
   setMsg('wait', 'Memeriksa status pembayaran…');
   try { const s = await payApi('/sync', { kode: r.kode, tahap: 'F' }); if (s && s.status) r.status = statusNorm(s.status); } catch (e) { console.warn('sync', e); }
   await refreshRec(r);
-  const [t, m] = statusMsg(r, true); setMsg(t, m); if (t === 'ok') T('bayar_ok', '', { once: true });
+  const [t, m] = statusMsg(r, true); setMsg(t, m); if (t === 'ok') T('bayar_ok', 'F', { once: true });
 }
 export function openReceipt(r = readRec(), opt = {}) {
   if (!r) { ui.toast('Belum ada struk.'); return; }

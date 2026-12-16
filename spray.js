@@ -152,6 +152,7 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
   throw new Error('Gambar terlalu besar, kurangi goresan.');
 }
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
+const trk = (k, d, o) => { try { typeof window !== 'undefined' && window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };
 export function createSpray(o) {
   const S = { mode: 'pen', tool: 'pilox', noz: DEF_NOZ, speed: 1, color: '#111111', alpha: 1, stab: 3, sizes: {}, variant: { kuas: 'normal', pena: 'bulat' }, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false, onStroke: null, v: 0, vs: 0, w: 1, fa: 1, nb: 0, nd: 0, t: 0 };
   let W = o.W, H = o.H;
@@ -271,7 +272,7 @@ export function createSpray(o) {
       for (const [kind, p, list] of jobs) { const blob = await toBlob(list, p), j = await o.wall.submit(kind, p, blob); if (j && j.status === 'pending') pending = true; else if (j && j.id) { mine.push(j.id); if (o.wall.addLocal) await o.wall.addLocal({ id: j.id, seq: j.seq, kind, x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blob); } }
       if (o.wall.sync) await o.wall.sync(true);
       const t0 = Date.now(); while (Date.now() - t0 < 2500 && mine.some(id => !(o.wall.imgs && o.wall.imgs.get(id)))) await new Promise(r => setTimeout(r, 100));   // tunggu gambar baru termuat agar tak berkedip
-      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); refresh(); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
+      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); refresh(); trk('grafiti_tempel', pending ? 'menunggu admin' : 'tertempel'); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
     } catch (e) { return e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : ''); } finally { S.busy = false; }
   };
   return S;

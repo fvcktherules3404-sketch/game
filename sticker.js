@@ -7,6 +7,7 @@ export function boxOf(s, BW_ = BW, BH_ = BH) {
   const w = Math.min(s.w, BW_), h = Math.min(s.h, BH_);
   return { x: Math.max(0, Math.min(BW_ - w, s.cx - w / 2)), y: Math.max(0, Math.min(BH_ - h, s.cy - h / 2)), w: Math.round(w), h: Math.round(h), rot: Math.round(((s.rot + 180) % 360 + 360) % 360 - 180) };
 }
+const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js)
 export function openSticker(o) {
   if (!o || !o.wall) { if (o && o.toast) o.toast('Papan stiker belum siap'); return; }
   const wall = o.wall, ov = document.createElement('div');
@@ -36,7 +37,7 @@ export function openSticker(o) {
   });
   const up = e => { P.delete(e.pointerId); g = null; }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
   file.onchange = () => {
-    const f = file.files && file.files[0]; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
+    const f = file.files && file.files[0]; if (!f) return; trk('stiker_pilih', ''); const url = URL.createObjectURL(f), im = new Image();
     im.onload = () => { const z = fitSize(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas'); c.width = z.w; c.height = z.h; c.getContext('2d').drawImage(im, 0, 0, z.w, z.h);   // gambar ulang = EXIF terhapus
       URL.revokeObjectURL(url); S = { img: c, cx: BW / 2, cy: BH / 2, w: z.w * .5, h: z.h * .5, rot: 0 }; say('Geser = pindah · dua jari = ukuran + putar'); ui(); };
     im.onerror = () => say('Gambar tidak bisa dibaca.'); im.src = url;
@@ -44,7 +45,7 @@ export function openSticker(o) {
   async function enc() { for (const [t, q] of [['image/webp', .85], ['image/webp', .6], ['image/png']]) { const b = await new Promise(r => S.img.toBlob(r, t, q)); if (b && b.type === t && b.size <= 350000) return b; } throw new Error('Gambar terlalu besar'); }
   async function paste() {
     if (!S) return say('Pilih gambar dulu.');
-    try { say('Mengirim…'); const b = await enc(); const bx = boxOf(S), j = await wall.submit('sticker', bx, b); if (wall.addLocal && j && j.id) await wall.addLocal({ id: j.id, seq: j.seq, kind: 'sticker', x: bx.x, y: bx.y, w: bx.w, h: bx.h, rot: bx.rot }, b); if (wall.sync) await wall.sync(true); say(j && j.status === 'pending' ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔'); setTimeout(close, 900); }
+    try { say('Mengirim…'); const b = await enc(); const bx = boxOf(S), j = await wall.submit('sticker', bx, b); trk('stiker_tempel', j && j.status === 'pending' ? 'menunggu admin' : 'tertempel'); if (wall.addLocal && j && j.id) await wall.addLocal({ id: j.id, seq: j.seq, kind: 'sticker', x: bx.x, y: bx.y, w: bx.w, h: bx.h, rot: bx.rot }, b); if (wall.sync) await wall.sync(true); say(j && j.status === 'pending' ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔'); setTimeout(close, 900); }
     catch (e) { say(e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : '')); }
   }
   function ui() {

@@ -1,13 +1,13 @@
-import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261050';
-import { initPhone } from './phone.js?v=20261060';
-import { createPhoneCam } from './cam.js?v=1';
+import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261051';
+import { initPhone } from './phone.js?v=20261061';
+import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
-import { bindPay } from './pay.js?v=20261050';
+import { bindPay } from './pay.js?v=20261051';
 import { createWall } from './wall.js?v=3';
-import { createTryOn } from './tryon.js?v=31';
-import { createExt } from './outdoor.js?v=37';
+import { createTryOn } from './tryon.js?v=32';
+import { createExt } from './outdoor.js?v=38';
 import { openPainter } from './painter.js?v=1';
-import { openSticker } from './sticker.js?v=3';
+import { openSticker } from './sticker.js?v=4';
 import { createMusic } from './music.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
@@ -39,6 +39,7 @@ const closeSay = () => { const d = $('#say'); if (d) d.remove(); };
 
 /* ================= RENDERER Three.js (CDN, versi dipin) ================= */
 const keys = {}; let jx = 0, jy = 0;
+const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js), aman kalau belum termuat
 let ext = null, tryOn = null, autoW = null, doorM = null;                         // zona outdoor + coba kaos (outdoor.js, tryon.js)
 let THREE = null;
 for (const u of ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js', 'https://unpkg.com/three@0.160.0/build/three.module.min.js']) {
@@ -549,8 +550,8 @@ const SPOTS = [
   { id: 'board', x: 5.0, z: -4.9, lim: 1.8, t: 'PRESS E TO READ · PAPAN DROP', go: board },
   { id: 'door', x: 0, z: 5.1, lim: 1.5, t: 'PRESS E · KELUAR KE KOTA', go: door },
   { id: 'aksesoris', x: -6.7, z: 1.85, lim: 1.5, t: 'PRESS E · MEJA AKSESORIS', go: () => openCatalog('acc') },
-  { id: 'ball', x: 0, z: 0, lim: 1.3, t: 'PRESS E · TENDANG BOLA', go: kick },
-  { id: 'mirror', x: -6, z: -4.7, lim: 1.4, t: 'PRESS E · CERMIN', go: () => say('CERMIN', 'Outfit check. Rules? Dilanggar.', [['COBA KAOS', openTryOn], ['PINDAH CERMIN', moveMirror], ['TUTUP']]) },
+  { id: 'ball', x: 0, z: 0, lim: 1.3, t: 'PRESS E · TENDANG BOLA', go: () => (trk('bola', 'tendang di toko'), kick)() },
+  { id: 'mirror', x: -6, z: -4.7, lim: 1.4, t: 'PRESS E · CERMIN', go: () => (trk('cermin', 'toko'), say)('CERMIN', 'Outfit check. Rules? Dilanggar.', [['COBA KAOS', openTryOn], ['PINDAH CERMIN', moveMirror], ['TUTUP']]) },
   { id: 'outdoor', x: 6.9, z: 4.7, lim: 1.35, t: 'PRESS E · KE OUTDOOR', go: () => { if (!ext) return toast('Outdoor belum siap'); startDoorWalk(); } }
 ];
 function cashier() {
@@ -560,6 +561,7 @@ function cashier() {
 }
 let bannerTxt = null;
 async function board() {
+  trk('papan_drop', '');
   say('PAPAN DROP', 'Memuat info…'); const b = bannerTxt || (bannerTxt = await getBannerText());
   say('PAPAN DROP', b && (b.topText || b.bottomText) ? [b.topText, b.bottomText].filter(Boolean).join(' · ') : 'Belum ada pengumuman. Pantau terus — next drop segera.');
 }
@@ -752,7 +754,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 function frame(ts) {
@@ -784,11 +786,11 @@ const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse
 <div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
-  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; beep('door'); setMute(muted); music && music.start();
+  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
-phone = initPhone({ onOpen: () => { paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
-  if (!renderer || !started) return;
+phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
+  if (!renderer || !started) return; trk('foto', 'buka kamera');
   pcam = pcam || createPhoneCam({ renderer, camera, getPl: () => pl, getPM: () => PM, getCam: () => cam, getScene: () => (ext && ext.active ? ext.scene : scene), animHuman, toast, color: () => new THREE.Color(),
     before: () => { if (ext && ext.active) ext.beforePhoto(); else { blob.visible = false; FPH.visible = false; ballM.position.set(ball.x, .28, ball.z); } },
     restore: () => { camInit = false; resize(); } });
@@ -797,10 +799,10 @@ $('#bPhone').onclick = () => { if (started && !panelOpen()) phone.toggle(); };
 $('#bPlay').onclick = play; $('#bHow').onclick = () => showRaw('HOW TO PLAY', howHTML);
 $('#bQuick').onclick = () => openCatalog('all');
 const acctHTML = () => S.user ? `<div class="note">Login sebagai <b>${esc(S.user.email || 'akun toko')}</b>.</div><button id="mOut" style="width:100%">LOGOUT</button>` : '<div class="note">Belum login. Login bersifat opsional dan ada di langkah checkout (kasir).</div>';
-$('#bMenu').onclick = () => showRaw('MENU', `${howHTML}<div class="lbl">AKUN</div>${acctHTML()}<div class="foot">${hasReceipt() ? '<button id="mRec">STRUK TERAKHIR</button>' : ''}<button class="btn" id="mCity">KEMBALI KE KOTA</button><a class="btn" href="${MAIN_ORIGIN}/" target="_blank" rel="noopener">TOKO UTAMA ↗</a></div>`);
+$('#bMenu').onclick = () => (trk('menu', ''), showRaw)('MENU', `${howHTML}<div class="lbl">AKUN</div>${acctHTML()}<div class="foot">${hasReceipt() ? '<button id="mRec">STRUK TERAKHIR</button>' : ''}<button class="btn" id="mCity">KEMBALI KE KOTA</button><a class="btn" href="${MAIN_ORIGIN}/" target="_blank" rel="noopener">TOKO UTAMA ↗</a></div>`);
 document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); });
 document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); if (e.target.id === 'mOut') { e.target.disabled = true; const ok = await logout(); toast(ok ? 'Kamu sudah logout' : 'Logout gagal, coba lagi'); $('#bMenu').onclick(); } });
-$('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { cartCount() ? openCheckout() : cashier(); };
+$('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { trk('kasir', cartCount() ? 'checkout' : 'jalan ke kasir'); cartCount() ? openCheckout() : cashier(); };
 music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
 
 bindPay({ onSnap: a => { rPause = a; } });                  // popup Midtrans terbuka: berhenti menggambar 3D (hemat baterai/GPU, popup lebih mulus)

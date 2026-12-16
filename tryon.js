@@ -1,7 +1,7 @@
 // tryon.js v4 - coba kaos di cermin. UI elegan: SEMUA ikon di bilah atas (menggantikan tombol HUD atas), foto kaos di bawah bilah,
 // panah kiri/kanan di sisi layar, kamera otomatis TAMPAK DEPAN karakter.
 // Dipasang dari game.js: ext.tryOn = createTryOn({THREE, camera, getPM, getPl, S, colorOf, AR, rp, esc, openProduct, setPaused, toast})
-import { GX_CSS } from './spray.js?v=31';
+import { GX_CSS } from './spray.js?v=32';
 export const TABS = [['all', 'Semua'], ['pre', 'Pre Order'], ['ready', 'Ready'], ['sold', 'Sold']];
 const TRY_W = .23, TRY_MAXH = .33;                                // cetakan di kaos karakter GLB: lebar 23 cm, maks tinggi 33 cm (proporsi sama dengan kaos di rak)
 const COLLAR = .35, PRINT_TOP = -.15;                               // setengah tinggi badan kapsul (.17 + .36/2); jarak cetakan dari kerah
@@ -59,6 +59,7 @@ export function createTryOn(c) {
     c.camera.position.set(pl.x + f[0] * 2.4, 1.15, pl.z + f[1] * 2.4); c.camera.lookAt(pl.x, 1.0, pl.z);
   }
   T.open = function (only) {
+    try { window.ftrEvent && window.ftrEvent('coba_kaos', only ? 'pop-up store' : ''); } catch (e) { }
     if (T.active) return; allow = only || null; tab = 'all'; idx = 0; T.active = true; css(); (document.body.classList && document.body.classList.add('tryon', 'gxon')); c.setPaused(true); const pl = c.getPl(); if (!base) base = bodyOf().material.color.clone(); saved = { ry: pl.ry };
     root = el('div', 'gx');
     const bar = el('div', 'gx-top'); root.tabs = el('div', 'tx-tabs');

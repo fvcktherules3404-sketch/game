@@ -1,7 +1,7 @@
 // phone.js — "HP" di dalam game: Berita & Diskusi diambil dari Firebase JURNAL (fvck-journal) milik web utama.
 // Hanya BACA (read-only), memakai query yang sama persis dengan journal.js di web utama. Membalas/bereaksi tetap lewat web utama.
-import { S, rp } from './shop.js?v=20261050';
-import { mulaiBayar, isPaying, waitText } from './pay.js?v=20261050';
+import { S, rp } from './shop.js?v=20261051';
+import { mulaiBayar, isPaying, waitText } from './pay.js?v=20261051';
 
 const JOURNAL_URL = 'https://jurnal-fucktherules.my.id', MAIN_URL = 'https://fucktherules.my.id/';
 const FS_URL = 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';   // sama dengan versi di firebase.js web utama
@@ -89,7 +89,7 @@ export function initPhone({ onOpen, onClose, onWeb, onCamera } = {}) {
 
   const clock = () => { const d = new Date(); timeEl.textContent = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':'); };
   const bar = (title, back, refresh) => `<div class="ph-bar">${back ? '<button class="ph-bk" data-back aria-label="Kembali">‹</button>' : '<span class="ph-sp"></span>'}<span class="ph-tt">${esc(title)}</span>${refresh ? '<button class="ph-bk" data-refresh aria-label="Muat ulang">⟳</button>' : '<span class="ph-sp"></span>'}</div>`;
-  const go = (v, push = true) => { if (push) hist.push(view); view = v; render(); app.scrollTop = 0; };
+  const go = (v, push = true) => { try { window.ftrEvent && v && v.n && v.n !== 'home' && window.ftrEvent('hp_app', String(v.n).slice(0, 30)); } catch (e) { } if (push) hist.push(view); view = v; render(); app.scrollTop = 0; };
   const home = () => { hist = []; view = { n: 'home' }; render(); };
 
   function renderHome() {

@@ -43,7 +43,7 @@ export function createPhoneCam(c) {
   };
   function preview(cv) {
     cv.toBlob(blob => {
-      if (!blob || !C.active) return; const url = URL.createObjectURL(blob);
+      if (!blob || !C.active) return; const url = URL.createObjectURL(blob); try { window.ftrEvent && window.ftrEvent('foto_ambil', ''); } catch (e) { }
       prev = el('div', 'pc-prev'); const img = el('img'); img.src = url; const row = el('div');
       const done = () => { prev.remove(); prev = null; setTimeout(() => URL.revokeObjectURL(url), 4000); };
       row.append(el('button', '', 'Hapus', done), el('button', 'ok', 'Simpan', () => { const a = el('a'); a.href = url; a.download = 'fvcktherules-' + Date.now() + '.jpg'; document.body.appendChild(a); a.click(); a.remove(); done(); c.toast('Foto disimpan ke perangkat'); }));

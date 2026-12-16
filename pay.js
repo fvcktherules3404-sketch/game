@@ -136,13 +136,15 @@ function awasiPopup(url, aktif) {
 /* tahap 'F' = pembayaran awal (lunas / DP), 'P' = pelunasan sisa DP.
    cb.onDone({ kode, tahap, type, status?, trx?, message? }) dipanggil SEKALI saat urusan bayar selesai:
    type = 'success' | 'pending' (status = status order terbaru dari server) | 'close' (popup ditutup / dibatalkan) | 'error' | 'fail' (gagal mulai, ada message) */
+const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js)
 export async function mulaiBayar(kode, tahap, cb = {}) {
   tahap = tahap === 'P' ? 'P' : 'F';
   if (busy) return;
+  trk('bayar_buka', tahap);                       // sama dengan web utama: F = pembayaran awal, P = pelunasan
   busy = true;
   const run = ++payRun, batal = () => run !== payRun;       // "Coba lagi" / "Batal" membatalkan proses lama supaya tidak muncul dua popup
   let selesai = false;
-  const done = res => { busy = false; stopAwasiPopup(); hapusBarCadangan(); try { cb.onDone && cb.onDone({ kode, tahap, ...res }); } catch (e) { console.error(e); } };
+  const done = res => { if (res && (res.type === 'success' || res.type === 'pending')) trk(res.type === 'success' ? 'bayar_ok' : 'bayar_tunggu', tahap); busy = false; stopAwasiPopup(); hapusBarCadangan(); try { cb.onDone && cb.onDone({ kode, tahap, ...res }); } catch (e) { console.error(e); } };
   const hasil = async type => {                    // webhook tetap jalan; /sync supaya status langsung terbarui di layar
     selesai = true;
     let sync = null; try { sync = await payApi('/sync', { kode, tahap }); } catch (e) { console.warn('sync:', e); }

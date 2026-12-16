@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=31';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=32';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -36,6 +36,7 @@ export const SURF = [
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
 export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
 export const HX = 200;
+const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js), aman kalau belum termuat
 export const FENCE = { z: .6, gap: [10.6, 14.6] };                                           // pagar kawat pemisah area pop-up & area grafiti (celah 4 m)
 export const STALL = { x0: 14.4, z0: 2, x1: WORLD.R, z1: WORLD.S };                          // pop-up di pojok tenggara
 const inPop = p => p.x > STORE.x1 && p.z > FENCE.z;                                                                       // x awal interior rumah poster
@@ -247,7 +248,7 @@ export function createExt(c) {
   // ---------- LUKIS GAYA VR: kamera menghadap tembok, jari di layar = sinar ke tembok = semprotan; joystick = geser/maju-mundur ----------
   let sp = null;
   function startSpray(sf) {
-    if (sp || auto || pen.active) return; c.setPrompt(null); dockHide();
+    if (sp || auto || pen.active) return; c.setPrompt(null); dockHide(); trk('grafiti', (sf && (sf.name || sf.id) || '').toString().slice(0, 40));
     ext.cross(() => {
       if (sp) return; const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), dx = pl.x - sf.ox, dz = pl.z - sf.oz;
       const s = clamp(dx * sf.ux + dz * sf.uz, .6, sf.len - .6), d = clamp(dx * sf.nx + dz * sf.nz, 1.3, 3), k = D_DRAFT / PPM; let draft = surfTiles(sf, 1);
@@ -344,7 +345,7 @@ export function createExt(c) {
     });
     outHangers = hs; if (c.setRack) c.setRack(outPg, hs, rs);
   }
-  const tryStall = () => { const run = () => { const pl = c.getPl(); pl.x = 17.6; pl.z = 5.4; pl.ry = Math.PI * 1.25; c.getPM().g.position.set(pl.x, 0, pl.z); c.getPM().g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(['pre', 'ready']); }; ext.cross(run, { dur: 700, zoom: .03 }); };
+  const tryStall = () => { trk('cermin', 'pop-up store'); const run = () => { const pl = c.getPl(); pl.x = 17.6; pl.z = 5.4; pl.ry = Math.PI * 1.25; c.getPM().g.position.set(pl.x, 0, pl.z); c.getPM().g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(['pre', 'ready']); }; ext.cross(run, { dur: 700, zoom: .03 }); };
   // ---------- PAGAR KAWAT ----------
   [[STORE.x1, FENCE.gap[0]], [FENCE.gap[1], W.R]].forEach(([a, b]) => { const len = b - a, h = 2.3;
     const t = tex(Math.round(len * 100), h * 100, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.strokeStyle = '#26282b'; g.lineWidth = 2.5; for (let x = -H2; x < W2 + H2; x += 18) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H2, H2); g.moveTo(x, H2); g.lineTo(x + H2, 0); g.stroke(); } });
@@ -440,7 +441,7 @@ export function createExt(c) {
   }
   // ---------- zona ----------
   function setZone(z, x, zz, ry, walk) {
-    const PM = c.getPM(), pl = c.getPl(), cm = c.getCam && c.getCam(); st.zone = z; const home = z === 'house';
+    const PM = c.getPM(), pl = c.getPl(), cm = c.getCam && c.getCam(); st.zone = z; const home = z === 'house'; if (home) trk('rumah', 'masuk rumah poster');
     outG.visible = !home; homeG.visible = home; scene.background = new T.Color(home ? IN_BG : OUT_BG); scene.fog = home ? null : new T.Fog(OUT_BG, 35, 190);
     if (home) { allWalls().forEach(w => w.stop()); if (sWall) sWall.start(); dirtyS = true; } else { if (sWall) sWall.stop(); allWalls().forEach(w => w.start()); SURFS.forEach(w => { w.dirty = true; }); boardObjs.forEach(o => { o.dirty = true; }); }
     if (PM.g.parent !== scene) scene.add(PM.g);                                      // karakter harus ada di scene yang dirender
@@ -463,7 +464,7 @@ export function createExt(c) {
     ...BOARDS.map((b, i) => ({ x: b.x, z: b.z + (b.face === 's' ? 1.6 : -1.6), lim: 1.5, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: boardObjs[i].wall }) : c.toast('Editor stiker: segera') })),
     { zn: 'house', x: HX + 1.2, z: 3.0, lim: 1.4, t: 'PRESS E · KELUAR', go: goHouseIn },
     { zn: 'house', x: HX + 6.5, z: RZ[0] + 1.6, lim: 2.2, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: sWall }) : c.toast('Editor stiker: segera') },
-    { zn: 'house', x: HX + 10.4, z: RZ[0] + 1.6, lim: 1.4, t: 'PRESS E · COBA KAOS', go: () => { const PM = c.getPM(), pl = c.getPl(); const run = () => { pl.x = HX + 10.4; pl.z = -2.3; pl.ry = Math.PI; pl.moving = false; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(); else c.toast('Coba kaos belum siap'); }; ext.cross(run, { dur: 700, zoom: .03 }); } }];
+    { zn: 'house', x: HX + 10.4, z: RZ[0] + 1.6, lim: 1.4, t: 'PRESS E · COBA KAOS', go: () => { trk('cermin', 'rumah poster'); const PM = c.getPM(), pl = c.getPl(); const run = () => { pl.x = HX + 10.4; pl.z = -2.3; pl.ry = Math.PI; pl.moving = false; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(); else c.toast('Coba kaos belum siap'); }; ext.cross(run, { dur: 700, zoom: .03 }); } }];
   const pv = (v) => typeof v === 'function' ? v() : v;
   const near = () => { const pl = c.getPl(); let b = null, bd = 1e9; SPOTS.forEach(s => { if ((s.zn || 'out') !== st.zone) return; let d;
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
@@ -478,7 +479,7 @@ export function createExt(c) {
   ext.kick = () => { if (pen.active || sp || auto || !inField()) return false; const pl = c.getPl(), b = st.ball; if (Math.hypot(pl.x - b.x, pl.z - b.z) > 1.5) { c.toast('Dekati bola dulu'); return true; }
     b.vx = Math.sin(pl.ry) * 10; b.vz = Math.cos(pl.ry) * 10; b.vy = 3.5; c.beep && c.beep('step'); return true; };
   function startPen() {
-    if (pen.active || auto) return; mkHud(); c.setPrompt(null); dockHold = performance.now() + 1600; if (dock) { dock.style.display = 'none'; dockKey = ''; }
+    if (pen.active || auto) return; trk('pinalti', 'mulai'); mkHud(); c.setPrompt(null); dockHold = performance.now() + 1600; if (dock) { dock.style.display = 'none'; dockKey = ''; }
     ext.cross(() => {
       const PM = c.getPM(); pen.active = true; pen.state = 'aim'; pen.aim = 0; pen.power = 0; pen.drag = null; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0;
       PM.g.visible = false; bodyCls('infield', false); bodyCls('inpen', true); lean.rotation.z = 0; hudOn(true); c.setPrompt(null); st.fovKick = 6;
@@ -502,7 +503,7 @@ export function createExt(c) {
     if (pen.state === 'fly') { pen.t += dt / pen.dur; const u = Math.min(1, pen.t), b = st.ball; b.x = pen.from.x + (pen.to.x - pen.from.x) * u; b.z = pen.from.z + (pen.to.z - pen.from.z) * u; b.y = pen.from.y + (pen.to.y - pen.from.y) * u + Math.sin(Math.PI * u) * .3 * pen.power;
       pen.dive += (pen.side * pen.ang - pen.dive) * Math.min(1, dt * 12);
       if (u >= 1) { pen.state = 'done'; pen.t = 0;
-        if (pen.res === 'GOL') { st.score.g++; c.toast('GOL!'); } else if (pen.res === 'DITEPIS') { st.score.s++; c.toast('DITEPIS KIPER!'); b.vz = -4; b.vy = 2; } else { st.score.m++; c.toast('MELEBAR!'); }
+        { const n = st.score.g + st.score.s + st.score.m + 1; trk('tendang', pen.res + ' ke-' + n); } if (pen.res === 'GOL') { st.score.g++; c.toast('GOL!'); } else if (pen.res === 'DITEPIS') { st.score.s++; c.toast('DITEPIS KIPER!'); b.vz = -4; b.vy = 2; } else { st.score.m++; c.toast('MELEBAR!'); }
         penHud(); } return; }
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
@@ -518,6 +519,7 @@ export function createExt(c) {
   let saved = null;                                                                   // near/far kamera toko, dipulihkan saat keluar
   // masuk dari toko: dissolve + pemain melangkah keluar dari pintu utara; kamera mulai dari depan (melihat dinding toko) lalu berputar ke belakang pemain.
   ext.enter = function (onSwitch) {
+    trk('outdoor', 'keluar toko');
     ext.cross(() => {
       if (typeof onSwitch === 'function') onSwitch();
       if (!saved) saved = { near: cam.near, far: cam.far }; cam.near = .12; cam.far = 300;
@@ -525,6 +527,7 @@ export function createExt(c) {
     }, { dur: 950, zoom: .05 });
   };
   ext.leave = function () {
+    if (ext.active) trk('outdoor', 'kembali ke toko');
     if (dock) { dock.style.display = 'none'; dockKey = ''; }
     ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
@@ -557,7 +560,7 @@ export function createExt(c) {
       if (stepBall(b, dt) && !st.scored) { st.scored = 1; st.score.g++; c.toast('GOL! ' + st.score.g); setTimeout(() => { b.x = F.cx + 1.2; b.z = -2.5; b.vx = b.vz = b.vy = 0; st.scored = 0; }, 1500); }
       st.ks += dt; lean.rotation.z = Math.sin(st.ks * 1.4) * .18; ballM.position.set(b.x, b.y, b.z); ballM.rotation.z -= b.vx * dt / .18; ballM.rotation.x += b.vz * dt / .18;
     }
-    bodyCls('infield', inField()); fillRacks(); const s = near(); c.setPrompt(s ? s.t : null); dockUpdate();
+    { const fi = inField(); if (fi && !st.wasField) trk('lapangan', 'masuk'); st.wasField = fi; } bodyCls('infield', inField()); fillRacks(); const s = near(); c.setPrompt(s ? s.t : null); dockUpdate();
     const now = performance.now();
     if (st.zone === 'house' && dirtyS && now - lastS > 500) { paintGlass(); dirtyS = false; lastS = now; }
   };
