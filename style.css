@@ -2,7 +2,7 @@
    FVCKTHERULES GAME — satu tema dengan web utama (PLAYCHILL v8):
    krem #fffdf3, tinta #111, tombol pill, kartu bulat, judul tulisan tangan.
    ===================================================================== */
-:root{--ink:#111;--ink2:#3b3a37;--cream:#fffdf3;--sky:#c3effd;--mint:#45e08f;--sun:#ffca1f;--lav:#b5c4ff;--pop:#ff5f1f;
+:root{--ink:#111;--ink2:#3b3a37;--cream:#fffdf3;--sky:#c3effd;--mint:#d9d4c7;--sun:#ffca1f;--lav:#b5c4ff;--pop:#ff5f1f;
   --muted:#7a766f;--line:rgba(14,17,22,.16);--soft:rgba(14,17,22,.05);--red:#b3261e;
   --fg:var(--ink);--bg:var(--cream);--ac:var(--ink);--g1:#fff;--g2:var(--line);--g3:var(--muted);
   --ui:'Inter','Inter Fallback',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;--fun:'Gaegu','Patrick Hand','Comic Sans MS','Segoe Print',cursive}
@@ -238,3 +238,16 @@ body.embed #intro .link{display:none!important}
 /* coba kaos: joystick, tombol E, dan prompt disembunyikan agar tidak menimpa tombol LEPAS / BELI INI / TUTUP */
 body.tryon #joy, body.tryon #bAct, body.tryon #prompt { display: none !important; }
 body.gxon .hud-top { display: none !important; }
+
+/* ---- tema elegan (selaras web utama): monokrom, garis tipis, bayangan lembut ---- */
+:root{--cream:#faf9f7;--line:rgba(17,17,17,.1)}
+.hb,.btn,#prompt{border:1px solid rgba(17,17,17,.14)!important;box-shadow:0 2px 12px rgba(17,17,17,.12)!important;letter-spacing:.04em}
+.hb,#prompt{background:rgba(250,249,247,.94);color:#111}
+.btn.pri{background:#111;color:#faf9f7}
+#bCart b{background:#111;color:#faf9f7}
+#joy{background:rgba(250,249,247,.1);border:1px solid rgba(250,249,247,.55)}
+#bAct{display:none!important}
+body.spraying #prompt{display:none!important}
+body.spraying #joy{transform:scale(.6);transform-origin:left bottom}
+body.infield #bAct{display:block!important}
+body.inpen #touch{display:none}

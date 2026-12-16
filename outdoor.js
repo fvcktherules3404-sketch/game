@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=13';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=30';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -31,8 +31,11 @@ export const SURF = [
   { id: 'side', name: 'TEMBOK SAMPING TOKO', ox: STORE.x1, oz: STORE.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: 2557, H: 751, h: STORE.h }].map(w => ({ ...w, len: w.W / PPM }));
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
 export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
-export const HX = 200;                                                                       // x awal interior rumah poster
-export const DOOR_X = .5;                                                                    // sumbu pintu toko (sama dengan pintu di dalam toko)
+export const HX = 200;
+export const FENCE = { z: .6, gap: [10.6, 14.6] };                                           // pagar kawat pemisah area pop-up & area grafiti (celah 4 m)
+export const STALL = { x0: 14.4, z0: 2, x1: WORLD.R, z1: WORLD.S };                          // pop-up di pojok tenggara
+const inPop = p => p.x > STORE.x1 && p.z > FENCE.z;                                                                       // x awal interior rumah poster
+export const DOOR_X = STORE.x1, DOOR_Z = 5.4;                                                                    // sumbu pintu toko (sama dengan pintu di dalam toko)
 export const BOUNDS = { out: [WORLD.L + .4, WORLD.N + .4, WORLD.R - .4, WORLD.S - .4], house: [HX + .7, -4.3, HX + 11.3, 3.6] };
 // --- fungsi murni (diuji di Node) ---
 export const approach = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));      // pendekatan halus (tak bergantung fps)
@@ -53,10 +56,11 @@ export function stepBall(b, dt) {
 }
 export function penaltyResult(aimX, power, keeperSide, rnd = Math.random) {   // aimX -1..1 (lebar gawang), power 0..1; keeperSide -1/0/1
   if (power < .15) return 'LEMAH'; if (Math.abs(aimX) > .92 || power > .98 && rnd() < .3) return 'MELEBAR';
-  const side = aimX < -.3 ? -1 : aimX > .3 ? 1 : 0, saved = side === keeperSide && (Math.abs(aimX) < .75 || rnd() < .4) && power < .9 + rnd() * .1;
+  const side = aimX < -.3 ? -1 : aimX > .3 ? 1 : 0, saved = side === keeperSide && !(Math.abs(aimX) > .7 && power > .8 && rnd() < .35);   // level HARD: hanya tembakan pojok & kencang yang bisa lolos
   return saved ? 'DITEPIS' : 'GOL';
 }
-export function pickKeeperSide(rnd = Math.random) { const r = rnd(); return r < .4 ? -1 : r < .8 ? 1 : 0; }
+export function pickKeeperSide(aimX = 0, rnd = Math.random) { const side = aimX < -.3 ? -1 : aimX > .3 ? 1 : 0; return rnd() < .9 ? side : [-1, 0, 1].filter(v => v !== side)[rnd() < .5 ? 0 : 1]; }   // tebakan benar 90%
+export const swipeSpeed = (dx, dy, ms) => clamp(Math.hypot(dx, dy) / Math.max(30, ms) / 2.2, 0, 1);   // px/ms -> 0..1
 // geser layar (piksel) -> {aim:-1..1, power:0..1}; naik = tenaga
 export function swipeAim(dx, dy, W = 160, H = 220) { return { aim: clamp(dx / W, -1, 1), power: clamp(-dy / H, 0, 1) }; }
 // dorong keluar dari kotak padat [x0,z0,x1,z1] (lingkaran radius r)
@@ -86,7 +90,7 @@ export function createExt(c) {
   const paint = (w, h, fn) => { const cv = mkCv(w, h); fn(cv.getContext('2d'), w, h); return cv; };
   const toTex = (cv, rx = 1, ry = 1, rep = false) => { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (rep || rx !== 1 || ry !== 1) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); } return t; };
   const tex = (w, h, fn) => toTex(paint(w, h, fn));
-  const sign = (text, w, h, x, y, z, fg = '#e8ff3a', bg = '#111', p = outG, ry = 0) => {
+  const sign = (text, w, h, x, y, z, fg = '#f3efe6', bg = '#111', p = outG, ry = 0) => {
     const t = tex(512, Math.max(64, Math.round(512 * h / w)), (g, W2, H2) => { g.fillStyle = bg; g.fillRect(0, 0, W2, H2); g.fillStyle = fg; g.font = '900 ' + Math.round(H2 * .56) + 'px Impact,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W2 / 2, H2 / 2 + 3); });
     const m = new T.Mesh(new T.PlaneGeometry(w, h), basic({ map: t })); m.position.set(x, y, z); m.rotation.y = ry; p.add(m); return m; };
   const txt = (g, s, x, y, px, col, font = 'Impact,Arial Black,system-ui,sans-serif') => { g.font = '900 ' + px + 'px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(s, x, y); };
@@ -150,31 +154,30 @@ export function createExt(c) {
   const northFace = tex(Math.round(SW * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                      // dilihat dari utara: kiri gambar = x timur
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
     for (let n = 0; n < 700; n++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${rnd() * .05})`; g.fillRect(rnd() * W2, rnd() * H2, 3, 3); }
-    const dx = (STORE.x1 - DOOR_X) * FPM; g.fillStyle = '#17171a'; g.fillRect(dx - 100, H2 - 280, 200, 280);                                    // ceruk pintu baja (sumbu = DOOR_X)
-    g.fillStyle = '#fff3c4'; g.fillRect(dx - 12, H2 - 330, 24, 10);
     [250, 1300].forEach(x => { g.fillStyle = '#9a9a9a'; g.fillRect(x, 0, 14, H2); g.fillStyle = '#7a7a7a'; g.fillRect(x - 4, 150, 22, 6); g.fillRect(x - 4, 300, 22, 6); });   // pipa air
     g.fillStyle = '#c8c4bc'; g.fillRect(470, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(480, 130 + i * 13, 130, 6); g.fillStyle = '#c8c4bc'; g.fillRect(1000, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(1010, 130 + i * 13, 130, 6); });
   const eastFace = tex(Math.round(SD * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                         // dilihat dari timur: kiri gambar = selatan
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
-    g.fillStyle = '#111114'; g.fillRect(0, 0, W2, 120); g.fillStyle = '#e8ff3a'; g.fillRect(0, 120, W2, 5); txt(g, 'FVCKTHERULES', W2 / 2, 56, 84, '#e8ff3a');
+    g.fillStyle = '#111114'; g.fillRect(0, 0, W2, 120); g.fillStyle = '#f3efe6'; g.fillRect(0, 120, W2, 5); txt(g, 'FVCKTHERULES', W2 / 2, 56, 84, '#f3efe6');
     g.fillStyle = '#c8c4bc'; g.fillRect(690, 200, 130, 80); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 5; i++) g.fillRect(698, 208 + i * 13, 114, 6);
-    g.fillStyle = '#34343a'; g.fillRect(0, H2 - 36, W2, 36); });
+    g.fillStyle = '#34343a'; g.fillRect(0, H2 - 36, W2, 36); g.fillStyle = '#17171a'; g.fillRect((STORE.z1 - DOOR_Z) * FPM - 100, H2 - 280, 200, 280); });
   const westFace = tex(Math.round(SD * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                          // dilihat dari barat: kiri gambar = utara. Dinding pantul lapangan
     for (let r = 0; r < 15; r++) for (let x = -60; x < W2 + 60; x += 60) { g.fillStyle = `hsl(${10 + rnd() * 8},${40 + rnd() * 12}%,${40 + rnd() * 10}%)`; g.fillRect(x + (r % 2) * 30 + 2, r * 30 + 2, 56, 26); }
-    g.fillStyle = '#17171a'; g.fillRect(0, H2 - 110, W2, 110); g.fillStyle = '#e8ff3a'; g.fillRect(0, H2 - 116, W2, 6);
+    g.fillStyle = '#17171a'; g.fillRect(0, H2 - 110, W2, 110); g.fillStyle = '#f3efe6'; g.fillRect(0, H2 - 116, W2, 6);
     for (let i = 0; i < 25; i++) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(i * 60, H2 - 110, 3, 110); } });
   block(STORE.x0, STORE.z0, STORE.x1, STORE.z1, STORE.h, [basic({ map: eastFace }), basic({ map: westFace }), roofM, roofM, plasterM, basic({ map: northFace })], [0, 1, 5]);
   // pintu geser baja di dinding utara toko (membuka otomatis saat didekati / saat jalan keluar-masuk)
   // pintu toko tampak luar: dibuat seperti pintu asli di fasad toko (kusen logam, dua daun berkaca, palang tengah, gagang tegak); kedua daun menggeser buka otomatis
+  const eg = new T.Group(); eg.position.set(DOOR_X, 0, DOOR_Z); eg.rotation.y = -Math.PI / 2; outG.add(eg);
   const metalC = 0x2b2b2e, leaf = sx => {
     const g = new T.Group(); box(.9, 2.7, .1, 0x30343a, 0, 0, 0, g); box(.9, .28, .13, 0x1a1a1c, 0, -1.2, -.01, g);                                  // daun baja + pelat kaki
     const gl = box(.62, 1.6, .02, 0xa9c4e0, 0, .25, -.06, g); gl.material.transparent = true; gl.material.opacity = .45; gl.material.depthWrite = false;      // kaca
     [[0, 1.08], [0, -.58]].forEach(([x, y]) => box(.7, .05, .06, metalC, x, y, -.07, g)); box(.05, 1.64, .06, metalC, -.33, .25, -.07, g); box(.05, 1.64, .06, metalC, .33, .25, -.07, g);   // bingkai kaca
     cyl(.016, .016, .75, 0xc9ccd0, -sx * .36, -.05, -.12, g, 8);                                                                                  // gagang tegak di sisi tengah
-    g.position.set(DOOR_X + sx * .45, 1.4, DZ - .07); outG.add(g); return g; };
+    g.position.set(sx * .45, 1.4, -.07); eg.add(g); return g; };
   const dL = leaf(-1), dR = leaf(1);
-  box(.12, 2.9, .22, metalC, DOOR_X - 1.0, 1.45, DZ - .11); box(.12, 2.9, .22, metalC, DOOR_X + 1.0, 1.45, DZ - .11);                                // kusen kiri-kanan
-  box(2.4, .25, .5, 0x111111, DOOR_X, 3.0, DZ - .25); box(2.12, .05, .5, 0x8a8d92, DOOR_X, .025, DZ - .25);                                         // kusen atas + ambang pintu
+  box(.12, 2.9, .22, metalC, -1, 1.45, -.11, eg); box(.12, 2.9, .22, metalC, 1, 1.45, -.11, eg);                                // kusen kiri-kanan
+  box(2.4, .25, .5, 0x111111, 0, 3.0, -.25, eg); box(2.12, .05, .5, 0x8a8d92, 0, .025, -.25, eg);                                         // kusen atas + ambang pintu
   // ---------- AREA KOPI (kiri atas): TANPA tembok pembatas; area dibatasi lantai paving saja ----------
   { const cx = (PX(185) + PX(297)) / 2, cz = (PZ(235) + PZ(305)) / 2, g = new T.Group();                       // gerobak kopi 2,5 x 1,6 m
     box(2.5, .8, 1.5, 0x2f6b66, 0, .7, 0, g); box(2.62, .08, 1.62, 0xcaa77a, 0, 1.14, 0, g); [-1.05, 1.05].forEach(x => { const w = cyl(.3, .3, .1, 0x222222, x, .3, .78, g, 14); w.rotation.x = Math.PI / 2; const w2 = cyl(.3, .3, .1, 0x222222, x, .3, -.78, g, 14); w2.rotation.x = Math.PI / 2; });
@@ -194,9 +197,9 @@ export function createExt(c) {
     box(F.half * 2 + .1, .1, .1, 0xffffff, F.cx, h, mouthZ); ghost(box(F.half * 2, h, .04, 0xdddddd, F.cx, h / 2, backZ)); ghost(box(F.half * 2, .04, dd, 0xdddddd, F.cx, h, mz)); };
   goal(F.mouthS, F.backS); goal(F.mouthN, F.backN);
   const keeper = new T.Group(); box(.5, 1.0, .3, 0x1f4fd8, 0, 1.0, 0, keeper); box(.34, .34, .3, 0xe8c9a0, 0, 1.75, 0, keeper); box(.22, .22, .22, 0x111111, 0, 1.0, -.45, keeper); box(.22, .22, .22, 0x111111, 0, 1.0, .45, keeper); box(.4, .8, .26, 0x1f4fd8, 0, .4, 0, keeper);
-  keeper.rotation.y = Math.PI / 2; keeper.position.set(F.cx, 0, F.mouthS + .35); outG.add(keeper);                    // lengan menghadap sisi (sumbu x)
+  keeper.rotation.y = Math.PI / 2; const lean = new T.Group(); lean.position.set(F.cx, 0, F.mouthS + .35); lean.add(keeper); outG.add(lean);   // kiper tetap di tengah, hanya miring                    // lengan menghadap sisi (sumbu x)
   const ballM = new T.Mesh(new T.SphereGeometry(.18, 16, 12), mat(0xff6a1a)); outG.add(ballM);
-  const mark = new T.Mesh(new T.PlaneGeometry(.5, .5), basic({ color: 0xe8ff3a })); mark.rotation.y = Math.PI; mark.visible = false; outG.add(mark);        // penanda bidikan penalti (menghadap utara = kamera)
+  const mark = new T.Mesh(new T.PlaneGeometry(.5, .5), basic({ color: 0xf3efe6 })); mark.rotation.y = Math.PI; mark.visible = false; outG.add(mark);        // penanda bidikan penalti (menghadap utara = kamera)
   // ---------- SEMUA TEMBOK LUAR BISA DILUKIS (kecuali lapangan, rumah poster, kafe): lapisan lukisan tersimpan + draf semprot ----------
   const D_BASE = 128, D_DRAFT = 96;                                                                           // piksel per meter tekstur layar (tembok asli 170,7)
   let wallWarned = false; const warnWall = (m, id) => { if (wallWarned) return; wallWarned = true; c.toast(/404/.test(m) ? 'Server dinding belum punya "' + id + '" - deploy ulang Worker fvck-wall' : 'Server dinding tak terjangkau - grafiti & stiker belum terlihat pemain lain'); };
@@ -222,7 +225,7 @@ export function createExt(c) {
   const boardObjs = BOARDS.map(b => {
     const g = new T.Group(), o = { b, wall: c.wallApi ? c.wallApi(b.id) : null, dirty: true, last: 0, cv: null, tx: null };
     [-.55, .55].forEach(dx => cyl(.04, .04, 2.7, 0x2b2b2b, dx, 1.35, -.08, g, 8)); box(1.36, 1.96, .08, 0x1b1b1e, 0, 1.55, 0, g);
-    o.panel = new T.Mesh(new T.PlaneGeometry(1.2, 1.8), basic({ color: 0xc9ced3 })); o.panel.position.set(0, 1.55, .05); g.add(o.panel); sign('STIKER AREA', 1.36, .3, 0, 2.7, .02, '#111', '#e8ff3a', g);
+    o.panel = new T.Mesh(new T.PlaneGeometry(1.2, 1.8), basic({ color: 0xc9ced3 })); o.panel.position.set(0, 1.55, .05); g.add(o.panel); sign('STIKER AREA', 1.36, .3, 0, 2.7, .02, '#111', '#f3efe6', g);
     g.position.set(b.x, 0, b.z); g.rotation.y = b.face === 'n' ? Math.PI : 0; outG.add(g); solidBox(b.x - .72, b.z - .25, b.x + .72, b.z + .25); if (o.wall) { o.wall.onChange(() => { o.dirty = true; }); if (o.wall.onError) o.wall.onError(m => warnWall(m, b.id)); } return o; });
   function paintBoard(o) {
     const n = o.wall && o.wall.pieces ? o.wall.pieces.length : 0; if (!n && !o.cv) return;
@@ -265,7 +268,7 @@ export function createExt(c) {
       PM.g.visible = false; sp = { paint, tools, sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
       sp.retarget = on => { ctl.discard(); if (opt.wall) opt.wall.preview = null; freeTiles(draft); snaps.length = 0; draft = surfTiles(on, 1); sp.draft = draft; sp.sf = on; ctl.retarget(on); };
       pl.ry = Math.atan2(-sf.nx, -sf.nz); if (cm) { cm.yaw = sp.yaw; cm.pitch = sp.pitch; } st.camPos = null; st.fovKick = 6; st.vx = st.vz = 0; pl.moving = false;
-      ui.say('Geser di tembok = melukis · geser di luar tembok = menoleh · joystick = jalan'); c.setPrompt('PRESS E · SELESAI');
+      ui.say('Geser di tembok = melukis · geser di luar tembok = menoleh · joystick = jalan'); c.setPrompt(null);
     }, { dur: 700, zoom: .04 });
   }
   function sprayDestroy() {
@@ -293,26 +296,54 @@ export function createExt(c) {
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
     const h = hitSurf(sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); return h && h.t < 7 ? h : null; };
   // pindah tembok tanpa keluar mode grafiti (hanya bila tidak ada goresan yang belum ditempel)
-  const sprayAim = e => { let best = null, on = null; SURFS.forEach(sf => { const h = sprayHit(e, sf); if (h && (!best || h.t < best.t)) { best = h; on = sf; } });
+  const sprayAim = e => { let best = null, on = null; SURFS.forEach(sf => { if (sf.id === 'south') return; const h = sprayHit(e, sf); if (h && (!best || h.t < best.t)) { best = h; on = sf; } });
     if (!best || on === sp.sf) return best;
     if (sp.ctl.dirty() || sp.ctl.busy) { sp.ui.say('Tempel dulu sebelum pindah tembok.'); return null; }
     sp.retarget(on); return best; };
   // ---------- perabot jalan: lampu, bangku, tong, pohon ----------
   const lamp = (x, z) => { box(.12, 4.4, .12, 0x2b2b2b, x, 2.2, z); box(.9, .12, .12, 0x2b2b2b, x + .35, 4.4, z); box(.3, .1, .3, 0xfff3c4, x + .75, 4.32, z); solidBox(x - .15, z - .15, x + .15, z + .15); };
-  [[-3, -12.5], [9, -12.5], [15.5, -12.5], [12, 7.1 - .6]].forEach(([x, z]) => lamp(x, z));
+  [[-3, -12.5], [9, -12.5], [15.5, -12.5], ].forEach(([x, z]) => lamp(x, z));
   [[-4.5, -9.6, 0], [3.5, -13.2, 0], [11.5, -5.2, Math.PI / 2]].forEach(([x, z, r]) => { const g = new T.Group(); box(1.8, .1, .5, 0x8a5a34, 0, .5, 0, g); box(1.8, .5, .08, 0x8a5a34, 0, .82, -.22, g); box(.1, .5, .5, 0x2b2b2b, -.8, .25, 0, g); box(.1, .5, .5, 0x2b2b2b, .8, .25, 0, g); g.position.set(x, 0, z); g.rotation.y = r; outG.add(g);
     solidBox(x - (r ? .3 : 1), z - (r ? 1 : .3), x + (r ? .3 : 1), z + (r ? 1 : .3)); });
   [[-7.3, -17.5], [18.9, -17.5], [-9.3, -10.5]].forEach(([x, z]) => { box(.7, 1, .7, 0x3d6b4a, x, .5, z); solidBox(x - .35, z - .35, x + .35, z + .35); });
-  [[10.5, -4.2], [18.6, -5], [18.7, 6.3], [10.2, 6.2], [-7.5, -15.4], [18.8, -15.4]].forEach(([x, z]) => { const g = new T.Group(); const tr = new T.Mesh(new T.CylinderGeometry(.12, .17, 2.4, 7), mat(0x5a3d26)); tr.position.y = 1.2; g.add(tr);
+  [[10.5, -4.2], [18.6, -5], [-7.5, -15.4], [18.8, -15.4]].forEach(([x, z]) => { const g = new T.Group(); const tr = new T.Mesh(new T.CylinderGeometry(.12, .17, 2.4, 7), mat(0x5a3d26)); tr.position.y = 1.2; g.add(tr);
     [[0, 3.1, 0, 1.25], [.5, 2.5, .3, .9], [-.4, 2.6, -.3, .85]].forEach(([a, b, d2, r]) => { const f = new T.Mesh(new T.IcosahedronGeometry(r, 0), mat(0x3f7d3a)); f.position.set(a, b, d2); g.add(f); });
     box(.9, .35, .9, 0x6b6b70, 0, .17, 0, g); g.position.set(x, 0, z); outG.add(g); solidBox(x - .45, z - .45, x + .45, z + .45); });
-  // ---------- RUMAH POSTER (halaman timur; tak ada di denah, dipertahankan agar stiker/cermin tetap ada) ----------
-  const hw = HOUSE.z1 - HOUSE.z0, hf = tex(Math.round(hw * 100), HOUSE.h * 100, (g, W2, H2) => {            // muka barat, dilihat dari barat: kiri gambar = utara
-    g.fillStyle = '#6e3a2a'; g.fillRect(0, 0, W2, H2); for (let r = 0; r < 17; r++) for (let x = -60; x < W2 + 60; x += 60) { g.fillStyle = `hsl(${10 + rnd() * 8},${38 + rnd() * 12}%,${28 + rnd() * 10}%)`; g.fillRect(x + (r % 2) * 30 + 2, r * 30 + 2, 56, 26); }
-    g.fillStyle = '#141414'; g.fillRect(0, 60, W2, 90); txt(g, 'CORNER POSTER STORE', W2 / 2, 106, 56, '#f2e9c9'); const dx = (HOUSE.doorZ - HOUSE.z0) * 100;
-    [60, W2 - 60 - 140].forEach(x => { g.fillStyle = '#111'; g.fillRect(x - 8, 200, 156, 170); g.fillStyle = '#e9e4d8'; g.fillRect(x, 210, 140, 150); g.fillStyle = '#cfc8b8'; g.fillRect(x + 14, 226, 50, 100); g.fillRect(x + 76, 226, 50, 60); });
-    g.fillStyle = '#141414'; g.fillRect(dx - 55, 200, 110, 300); g.fillStyle = '#2a4a3a'; g.fillRect(dx - 46, 208, 92, 292); g.fillStyle = '#e8ff3a'; g.fillRect(dx + 28, 340, 8, 24); });
-  block(HOUSE.x0, HOUSE.z0, HOUSE.x1, HOUSE.z1, HOUSE.h, [brickM, basic({ map: hf }), roofM, roofM, brickM, brickM], [1]);
+  // ---------- POP-UP STORE (pojok tenggara): kaos pre order & ready + cermin ----------
+  const { x0: SX, z0: SZ, x1: EX, z1: EZ } = STALL, white = 0xf6f4ee, gold = 0xc99a52, ink = 0x151515;
+  { const cx = (SX + EX) / 2, cz = (SZ + EZ) / 2, w = EX - SX, d = EZ - SZ;
+    box(w, .03, d, white, cx, .015, cz); box(w, .04, .08, 0xffb547, cx, .025, SZ); box(.08, .04, d, 0xffb547, SX, .025, cz);        // alas + garis lampu
+    box(.16, 3.1, d, white, EX - .08, 1.55, cz); box(w, 3.1, .16, white, cx, 1.55, EZ - .08);                                        // dinding belakang
+    solidBox(EX - .25, SZ, EX, EZ, 3.1); solidBox(SX, EZ - .25, EX, EZ, 3.1);
+    [[SX + .1, SZ + .1], [SX + .1, EZ - .3], [EX - .3, SZ + .1]].forEach(([x, z]) => { box(.14, 3.1, .14, gold, x, 1.55, z); solidBox(x - .08, z - .08, x + .08, z + .08); });
+    box(.22, .55, d, white, SX + .1, 3.3, cz); box(w, .55, .22, white, cx, 3.3, SZ + .1); box(w, .06, d, white, cx, 3.6, cz);        // kanopi
+    sign('FVCKTHERULES', 3.6, .42, SX - .02, 3.3, cz, '#151515', '#f6f4ee', outG, -Math.PI / 2); sign('POP-UP STORE', 3.2, .42, cx, 3.3, SZ - .02, '#151515', '#f6f4ee', outG, Math.PI);
+    box(1.15, 2.15, .06, ink, 18.6, 1.15, EZ - .2); const mir = box(1, 2, .02, 0xaebfd0, 18.6, 1.15, EZ - .24);                     // cermin
+    mir.material = basic({ color: 0x9fb4c8 }); sign('CERMIN', .9, .24, 18.6, 2.45, EZ - .18, '#f6f4ee', '#151515', outG, Math.PI); }
+  // rak gantung: PRE ORDER di dinding selatan, READY STOCK di dinding timur
+  const racks = [{ badge: 'pre', label: 'PRE ORDER', n: 5, x: 16.2, z: EZ - .45, ry: Math.PI }, { badge: 'ready', label: 'READY STOCK', n: 6, x: EX - .45, z: 4.4, ry: -Math.PI / 2 }].map(k => {
+    const g = new T.Group(), hang = new T.Group(), len = k.n * .56 + .2; g.position.set(k.x, 0, k.z); g.rotation.y = k.ry; outG.add(g); g.add(hang);
+    box(len, .04, .04, ink, 0, 1.95, 0, g); [-len / 2, len / 2].forEach(x => box(.05, 1.95, .05, ink, x, .98, 0, g)); sign(k.label, 1.5, .26, 0, 2.45, -.1, '#151515', '#f6f4ee', g);
+    const side = Math.abs(Math.sin(k.ry)) > .5, hx = side ? .3 : len / 2, hz = side ? len / 2 : .3; solidBox(k.x - hx, k.z - hz, k.x + hx, k.z + hz);
+    return Object.assign(k, { hang }); });
+  let rackSig = '';
+  function fillRacks() {
+    const all = (c.getProducts && c.getProducts()) || [], sig = all.map(p => p.id + p.badge + (p.design || p.thumb)).join(); if (sig === rackSig) return; rackSig = sig;
+    const teeShape = new T.Shape(); [[-.09, 0], [-.27, -.07], [-.36, -.27], [-.24, -.33], [-.2, -.25], [-.2, -.74], [.2, -.74], [.2, -.25], [.24, -.33], [.36, -.27], [.27, -.07], [.09, 0], [0, -.05]].forEach(([x, y], i) => i ? teeShape.lineTo(x, y) : teeShape.moveTo(x, y));
+    racks.forEach(k => { while (k.hang.children.length) k.hang.remove(k.hang.children[0]);
+      all.filter(p => p.badge === k.badge).slice(0, k.n).forEach((p, i, l) => { const x = (i - (l.length - 1) / 2) * .56;
+        const m = new T.Mesh(new T.ShapeGeometry(teeShape), basic({ color: c.colorOf ? c.colorOf(p) : 0x222222, side: T.DoubleSide })); m.position.set(x, 1.9, .05); k.hang.add(m);
+        const url = p.design || p.thumb; if (!url || typeof Image === 'undefined') return;
+        const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { const t = new T.Texture(im); t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; const r = im.naturalHeight / im.naturalWidth || 1, w = Math.min(.26, .34 / r);
+          const q = new T.Mesh(new T.PlaneGeometry(w, w * r), basic({ map: t, transparent: true, side: T.DoubleSide })); q.position.set(x, 1.68 - w * r / 2, .06); k.hang.add(q); }; im.src = url; }); });
+  }
+  const tryStall = () => { const run = () => { const pl = c.getPl(); pl.x = 17.6; pl.z = 5.4; pl.ry = Math.PI * 1.25; c.getPM().g.position.set(pl.x, 0, pl.z); c.getPM().g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(['pre', 'ready']); }; ext.cross(run, { dur: 700, zoom: .03 }); };
+  // ---------- PAGAR KAWAT ----------
+  [[STORE.x1, FENCE.gap[0]], [FENCE.gap[1], W.R]].forEach(([a, b]) => { const len = b - a, h = 2.3;
+    const t = tex(Math.round(len * 100), h * 100, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.strokeStyle = '#26282b'; g.lineWidth = 2.5; for (let x = -H2; x < W2 + H2; x += 18) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H2, H2); g.moveTo(x, H2); g.lineTo(x + H2, 0); g.stroke(); } });
+    const m = new T.Mesh(new T.PlaneGeometry(len, h), basic({ map: t, transparent: true, alphaTest: .2, side: T.DoubleSide })); m.position.set((a + b) / 2, h / 2 + .05, FENCE.z); outG.add(m);
+    box(len, .05, .05, 0x2b2d30, (a + b) / 2, h + .05, FENCE.z); const n = Math.ceil(len / 2.6); for (let i = 0; i <= n; i++) box(.1, h + .2, .1, 0x2b2d30, a + len * i / n, (h + .2) / 2, FENCE.z);
+    solidBox(a, FENCE.z - .08, b, FENCE.z + .08); });
   // ---------- interior rumah poster (zona 'house'): poster kiri, papan kaca STIKER ZONE tengah, cermin kanan, pintu keluar kiri-depan ----------
   const RZ = [-5, 4];
   const woodT = tex(512, 512, (g, W2) => { for (let i = 0; i < 8; i++) { const l = 62 + (rnd() * 12 | 0); g.fillStyle = `rgb(${l + 80},${l + 52},${l + 24})`; g.fillRect(0, i * 64, W2, 62); g.fillStyle = 'rgba(40,24,10,.5)'; g.fillRect(0, i * 64 + 62, W2, 2); for (let k = 0; k < 10; k++) { g.fillStyle = 'rgba(60,36,14,.18)'; g.fillRect(rnd() * W2, i * 64 + rnd() * 60, 30 + rnd() * 90, 1.5); } } });
@@ -368,8 +399,8 @@ export function createExt(c) {
   };
   let hud = null, hudTxt = null;
   const mkHud = () => { if (hud || typeof document === 'undefined' || !document.body || !document.body.appendChild) return; try {
-    hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:0;right:0;bottom:14px;text-align:center;z-index:50;font:700 14px monospace;color:#e8ff3a;text-shadow:0 1px 3px #000;pointer-events:none;display:none';
-    hudTxt = document.createElement('div'); const b = document.createElement('button'); b.textContent = 'KELUAR PENALTI'; b.style.cssText = 'margin-top:8px;pointer-events:auto;background:#111;color:#fff;border:2px solid #e8ff3a;border-radius:8px;padding:8px 14px;font:700 13px monospace';
+    hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:0;right:0;bottom:14px;text-align:center;z-index:50;font:700 14px monospace;color:#f3efe6;text-shadow:0 1px 3px #000;pointer-events:none;display:none';
+    hudTxt = document.createElement('div'); const b = document.createElement('button'); b.textContent = 'KELUAR PENALTI'; b.style.cssText = 'margin-top:8px;pointer-events:auto;background:#111;color:#fff;border:2px solid #f3efe6;border-radius:8px;padding:8px 14px;font:700 13px monospace';
     b.addEventListener('click', () => endPen()); hud.append(hudTxt, b); document.body.appendChild(hud); } catch { hud = null; } };
   const hudSet = t => { if (hudTxt) hudTxt.textContent = t; };
   // ---------- jalan otomatis lewat pintu ----------
@@ -397,13 +428,14 @@ export function createExt(c) {
   const hDoorX = HOUSE.x0, hDoorZ = HOUSE.doorZ;
   const goHouseOut = () => { if (auto) return; c.beep && c.beep('door'); auto = { t: 0, T: .42, tz: hDoorZ, dx: 1, then: () => ext.cross(() => setZone('house', HX + 1.2, 3.55, Math.PI, { T: .6, tx: HX + 1.2, dz: -1 }), { dur: 900 }) }; c.setPrompt(null); };
   const goHouseIn = () => { if (auto) return; c.beep && c.beep('door'); auto = { t: 0, T: .42, tx: HX + 1.2, dz: 1, then: () => ext.cross(() => setZone('out', hDoorX - .55, hDoorZ, -Math.PI / 2, { T: .7, tz: hDoorZ, dx: -1 }), { dur: 900 }) }; c.setPrompt(null); };
-  const goStore = () => { if (auto) return; c.beep && c.beep('door'); st.doorOpen = 1; auto = { t: 0, T: .5, tx: DOOR_X, dz: 1, door: true, then: () => ext.cross(() => { auto = null; c.exitToStore(); }, { dur: 850 }) }; c.setPrompt(null); };
+  const goStore = () => { if (auto) return; c.beep && c.beep('door'); st.doorOpen = 1; auto = { t: 0, T: .5, tz: DOOR_Z, dx: -1, door: true, then: () => ext.cross(() => { auto = null; c.exitToStore(); }, { dur: 850 }) }; c.setPrompt(null); };
   // ---------- spot interaksi (x,z,lim = radius; atau box:[x0,z0,x1,z1]) ----------
   const SPOTS = [
-    { x: DOOR_X, z: DZ - 1.0, lim: 1.7, t: 'PRESS E · MASUK TOKO', go: goStore },
-    { x: hDoorX - 1.1, z: hDoorZ, lim: 1.6, t: 'PRESS E · MASUK RUMAH POSTER', go: goHouseOut },
-    { x: () => st.ball.x, z: () => st.ball.z, lim: 1.5, t: 'PRESS E · TENDANG BOLA', go: () => { const pl = c.getPl(), b = st.ball; b.vx = Math.sin(pl.ry) * 10; b.vz = Math.cos(pl.ry) * 10; b.vy = 3.5; c.beep && c.beep('step'); } },
-    { x: F.cx, z: F.pen, lim: 1.1, t: 'PRESS E · PENALTI', go: () => startPen() },
+    { x: DOOR_X + 1, z: DOOR_Z, lim: 1.7, t: 'PRESS E · MASUK TOKO', go: goStore },
+    { x: 18.6, z: EZ - 1.1, lim: 1.3, t: 'PRESS E · CERMIN · COBA KAOS', go: tryStall },
+    { x: 16.2, z: EZ - 1.3, lim: 1.6, t: 'PRESS E · KAOS PRE ORDER', go: tryStall },
+    { x: EX - 1.3, z: 4, lim: 1.6, t: 'PRESS E · KAOS READY STOCK', go: tryStall },
+    { box: [F.x0, F.z0, F.x1, F.z1], t: 'TAP · PENALTI', go: () => startPen() },
     ...BOARDS.map((b, i) => ({ x: b.x, z: b.z + (b.face === 's' ? 1.6 : -1.6), lim: 1.5, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: boardObjs[i].wall }) : c.toast('Editor stiker: segera') })),
     { zn: 'house', x: HX + 1.2, z: 3.0, lim: 1.4, t: 'PRESS E · KELUAR', go: goHouseIn },
     { zn: 'house', x: HX + 6.5, z: RZ[0] + 1.6, lim: 2.2, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: sWall }) : c.toast('Editor stiker: segera') },
@@ -412,42 +444,47 @@ export function createExt(c) {
   const near = () => { const pl = c.getPl(); let b = null, bd = 1e9; SPOTS.forEach(s => { if ((s.zn || 'out') !== st.zone) return; let d;
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
     if (d < bd) { b = s; bd = d; } });
-    if (st.zone === 'out' && !sp) SURFS.forEach(sf => { const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
+    if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
       if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name, go: () => startSpray(sf) }; bd = 4; } });
     return b; };
   // ---------- mode penalti (gawang selatan; kamera di belakang bola menghadap selatan, kanan layar = -x) ----------
+  const bodyCls = (n, on) => { const l = typeof document !== 'undefined' && document.body && document.body.classList; if (l) l[on ? 'add' : 'remove'](n); };
+  const inField = () => { const p = c.getPl(); return st.zone === 'out' && p.x >= F.x0 && p.x <= F.x1 && p.z >= F.z0 && p.z <= F.z1; };
+  ext.kick = () => { if (pen.active || sp || auto || !inField()) return false; const pl = c.getPl(), b = st.ball; if (Math.hypot(pl.x - b.x, pl.z - b.z) > 1.5) { c.toast('Dekati bola dulu'); return true; }
+    b.vx = Math.sin(pl.ry) * 10; b.vz = Math.cos(pl.ry) * 10; b.vy = 3.5; c.beep && c.beep('step'); return true; };
   function startPen() {
     if (pen.active || auto) return; mkHud(); c.setPrompt(null);
     ext.cross(() => {
       const PM = c.getPM(); pen.active = true; pen.state = 'aim'; pen.aim = 0; pen.power = 0; pen.drag = null; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0;
-      PM.g.visible = false; mark.visible = true; mark.position.set(F.cx, 1.1, F.mouthS - .1); if (hud) hud.style.display = 'block'; st.fovKick = 6; penHud();
+      PM.g.visible = false; bodyCls('infield', false); bodyCls('inpen', true); lean.rotation.z = 0; if (hud) hud.style.display = 'block'; st.fovKick = 6; penHud();
     }, { dur: 700, zoom: .04 });
   }
   function endPen() {
     if (!pen.active) return;
-    ext.cross(() => { pen.active = false; mark.visible = false; if (hud) hud.style.display = 'none'; const PM = c.getPM(), pl = c.getPl(); PM.g.visible = true; pl.x = F.cx; pl.z = F.pen - 1.6; pl.ry = 0; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; st.camPos = null; st.vx = st.vz = 0; st.fovKick = 6; const cm = c.getCam && c.getCam(); if (cm) cm.yaw = Math.PI; keeper.position.x = F.cx; }, { dur: 700, zoom: .03 });
+    ext.cross(() => { bodyCls('inpen', false); pen.active = false; mark.visible = false; if (hud) hud.style.display = 'none'; const PM = c.getPM(), pl = c.getPl(); PM.g.visible = true; pl.x = F.cx; pl.z = F.pen - 1.6; pl.ry = 0; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; st.camPos = null; st.vx = st.vz = 0; st.fovKick = 6; const cm = c.getCam && c.getCam(); if (cm) cm.yaw = Math.PI; lean.rotation.z = 0; }, { dur: 700, zoom: .03 });
   }
-  const penHud = () => hudSet('PENALTI · geser ke arah gawang, makin jauh ke atas makin kuat · GOL ' + st.score.g + ' · TEPIS ' + st.score.s + ' · MELEBAR ' + st.score.m);
+  const penHud = () => hudSet('PENALTI · swipe ke gawang · makin cepat swipe, makin kencang · HARD · GOL ' + st.score.g + ' · TEPIS ' + st.score.s + ' · MELEBAR ' + st.score.m);
   function shoot() {
-    const side = pickKeeperSide(); pen.side = side; pen.res = penaltyResult(pen.aim, pen.power, side);
-    if (pen.res === 'LEMAH') { c.toast('TENAGA KURANG, GESER LEBIH JAUH'); pen.state = 'aim'; return; }
-    const tx = F.cx - pen.aim * (F.half + (pen.res === 'MELEBAR' ? .8 : 0)), ty = pen.res === 'MELEBAR' && pen.power > .95 ? 3 : .35 + pen.power * 1.5;
-    pen.from = { x: st.ball.x, z: st.ball.z, y: .18 }; pen.to = { x: pen.res === 'DITEPIS' ? F.cx - side * 1.3 : tx, z: F.mouthS + .5, y: ty }; pen.t = 0; pen.state = 'fly'; c.beep && c.beep('step');
+    if (pen.power < .15 || pen.speed < .15) { c.toast('SWIPE LEBIH CEPAT KE ARAH GAWANG'); pen.state = 'aim'; return; }
+    const side = pickKeeperSide(pen.aim), power = Math.min(.97, pen.speed); pen.side = side; pen.res = penaltyResult(pen.aim, power, side);
+    const tx = F.cx - pen.aim * (F.half + (pen.res === 'MELEBAR' ? .8 : 0)), ty = .2 + pen.power * 1.6;
+    pen.from = { x: st.ball.x, z: st.ball.z, y: .18 }; pen.to = { x: tx, z: pen.res === 'DITEPIS' ? F.mouthS + .15 : F.mouthS + .5, y: ty }; pen.t = 0; pen.dur = 1 - .72 * pen.speed; pen.state = 'fly';
+    pen.ang = pen.res === 'DITEPIS' ? clamp(Math.atan2(Math.abs(tx - F.cx), Math.max(.4, ty)), .25, 1.35) : 1; c.beep && c.beep('step');
   }
   function penUpdate(dt) {
-    keeper.position.x = F.cx + pen.dive;
-    if (pen.state === 'aim') { st.ks += dt; pen.dive = Math.sin(st.ks * 1.2) * .5; return; }
-    if (pen.state === 'fly') { pen.t += dt / .75; const u = Math.min(1, pen.t), b = st.ball; b.x = pen.from.x + (pen.to.x - pen.from.x) * u; b.z = pen.from.z + (pen.to.z - pen.from.z) * u; b.y = pen.from.y + (pen.to.y - pen.from.y) * u + Math.sin(Math.PI * u) * .35 * pen.power;
-      pen.dive += ((pen.res === 'DITEPIS' ? -pen.side * 1.3 : -pen.side * 1.4) - pen.dive) * Math.min(1, dt * 7);
+    lean.rotation.z = pen.dive;
+    if (pen.state === 'aim') { pen.dive = 0; return; }
+    if (pen.state === 'fly') { pen.t += dt / pen.dur; const u = Math.min(1, pen.t), b = st.ball; b.x = pen.from.x + (pen.to.x - pen.from.x) * u; b.z = pen.from.z + (pen.to.z - pen.from.z) * u; b.y = pen.from.y + (pen.to.y - pen.from.y) * u + Math.sin(Math.PI * u) * .3 * pen.power;
+      pen.dive += (pen.side * pen.ang - pen.dive) * Math.min(1, dt * 12);
       if (u >= 1) { pen.state = 'done'; pen.t = 0;
         if (pen.res === 'GOL') { st.score.g++; c.toast('GOL!'); } else if (pen.res === 'DITEPIS') { st.score.s++; c.toast('DITEPIS KIPER!'); b.vz = -4; b.vy = 2; } else { st.score.m++; c.toast('MELEBAR!'); }
         penHud(); } return; }
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
   if (c.cv && c.cv.addEventListener) {
-    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.ctl.begin(h.px, h.py); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY }; });
-    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const s = swipeAim(e.clientX - pen.drag.x, e.clientY - pen.drag.y); pen.aim = s.aim; pen.power = s.power; mark.position.set(F.cx - s.aim * F.half, .35 + s.power * 1.5, F.mouthS - .1); });
-    const up = e => { if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { pen.drag = null; shoot(); } };
+    c.cv.addEventListener('pointerdown', e => { if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.ctl.begin(h.px, h.py); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 }; });
+    c.cv.addEventListener('pointermove', e => { if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
+    const up = e => { if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { const d = pen.drag; pen.drag = null; pen.speed = swipeSpeed(d.dx, d.dy, performance.now() - d.t); shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
   // ---------- antarmuka ke game.js ----------
@@ -459,16 +496,16 @@ export function createExt(c) {
     ext.cross(() => {
       if (typeof onSwitch === 'function') onSwitch();
       if (!saved) saved = { near: cam.near, far: cam.far }; cam.near = .12; cam.far = 300;
-      ext.active = true; setZone('out', DOOR_X, DZ + .2, Math.PI, { T: 1.3, tx: DOOR_X, dz: -1, door: true, yaw: Math.PI * .86 }); st.ball.x = F.cx + 1.2; st.ball.z = -2.5; st.ball.vx = st.ball.vz = 0; ext.resize();
+      ext.active = true; setZone('out', DOOR_X + .2, DOOR_Z, Math.PI / 2, { T: 1.3, tz: DOOR_Z, dx: 1, door: true, yaw: Math.PI * 1.36 }); st.ball.x = F.cx + 1.2; st.ball.z = -2.5; st.ball.vx = st.ball.vz = 0; ext.resize();
     }, { dur: 950, zoom: .05 });
   };
   ext.leave = function () {
-    ext.active = false; if (pen.active) { pen.active = false; mark.visible = false; if (hud) hud.style.display = 'none'; } auto = null; if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
+    ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; if (hud) hud.style.display = 'none'; } auto = null; if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
   };
   const animDoors = dt => {
-    if (st.zone !== 'out') return; const pl = c.getPl(), want = (auto && auto.door) || (Math.abs(pl.x - DOOR_X) < 2.4 && pl.z < DZ + .5 && pl.z > DZ - 4.2) ? 1 : 0;
-    st.doorOpen = approach(st.doorOpen, want, 7, dt); const o = st.doorOpen * .95; dL.position.x = DOOR_X - .45 - o; dR.position.x = DOOR_X + .45 + o;
+    if (st.zone !== 'out') return; const pl = c.getPl(), want = (auto && auto.door) || (Math.abs(pl.z - DOOR_Z) < 2.4 && pl.x > DOOR_X - .5 && pl.x < DOOR_X + 4.2) ? 1 : 0;
+    st.doorOpen = approach(st.doorOpen, want, 7, dt); const o = st.doorOpen * .95; dL.position.x = -.45 - o; dR.position.x = .45 + o;
   };
   ext.update = function (dt, inp) {
     const pl = c.getPl(), PM = c.getPM(), cm = c.getCam ? c.getCam() : { yaw: 0, pitch: 0 }, k = inp.keys || {};
@@ -492,9 +529,9 @@ export function createExt(c) {
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
       if (stepBall(b, dt) && !st.scored) { st.scored = 1; st.score.g++; c.toast('GOL! ' + st.score.g); setTimeout(() => { b.x = F.cx + 1.2; b.z = -2.5; b.vx = b.vz = b.vy = 0; st.scored = 0; }, 1500); }
-      st.ks += dt; keeper.position.x = F.cx + Math.sin(st.ks * .9) * 1.0; ballM.position.set(b.x, b.y, b.z);
+      st.ks += dt; lean.rotation.z = Math.sin(st.ks * 1.4) * .18; ballM.position.set(b.x, b.y, b.z);
     }
-    const s = near(); c.setPrompt(s ? s.t : null);
+    bodyCls('infield', inField()); fillRacks(); const s = near(); c.setPrompt(s ? s.t : null);
     const now = performance.now();
     if (st.zone === 'house' && dirtyS && now - lastS > 500) { paintGlass(); dirtyS = false; lastS = now; }
   };
@@ -506,7 +543,7 @@ export function createExt(c) {
     if (Math.abs(cam.fov - tf) > .02) { cam.fov = tf; cam.updateProjectionMatrix(); }
     if (st.zone === 'out') sky.position.copy(cam.position);
     if (c.tryOn && c.tryOn.active) { PM.g.visible = true; blob.visible = false; c.tryOn.update(); c.renderer.clear(); c.renderer.render(scene, cam); return; }
-    if (pen.active) { blob.visible = false; cam.position.set(st.ball.x, 1.2, st.ball.z - 3.4); cam.lookAt(F.cx, 1.1, F.mouthS + 1); c.renderer.clear(); c.renderer.render(scene, cam); return; }
+    if (pen.active) { blob.visible = false; PM.g.visible = false; cam.position.set(F.cx, 1.6, F.pen - 1.1); cam.lookAt(F.cx, .8, F.mouthS + .5);   /* orang pertama */ c.renderer.clear(); c.renderer.render(scene, cam); return; }
     if (sp) {                                                                         // mode lukis: kamera mata-orang-pertama tegak lurus tembok
       const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
@@ -540,6 +577,7 @@ export function createExt(c) {
   ext.render = function (dt = .016) { renderInner(dt); ext.afterRender(); };
   ext.resize = function () { cam.aspect = c.cv.clientWidth / Math.max(1, c.cv.clientHeight); st.baseFov = clamp(2 * Math.atan(Math.tan(75 * Math.PI / 360) / cam.aspect) * 180 / Math.PI, 62, 95); cam.fov = st.baseFov + st.fovKick; cam.updateProjectionMatrix(); };
   ext.decorateStore = () => {};
+  ext.beforePhoto = () => { sky.position.copy(cam.position); blob.visible = false; };
   ext.setZone = setZone; ext.endPen = endPen; ext.scene = scene;
   return ext;
 }

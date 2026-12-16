@@ -279,22 +279,22 @@ const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" 
 export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-noz{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .gx-nz{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 7px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:600 11px system-ui}
-.gx-nz.on{background:rgba(232,255,58,.16);box-shadow:inset 0 0 0 1.5px #e8ff3a;color:#e8ff3a}.gx-nz small{font:500 9px system-ui;opacity:.6}.gx-nz canvas{width:100%;height:40px;border-radius:8px;background:#0b0b0d}
+.gx-nz.on{background:rgba(243,239,230,.16);box-shadow:inset 0 0 0 1.5px #f3efe6;color:#f3efe6}.gx-nz small{font:500 9px system-ui;opacity:.6}.gx-nz canvas{width:100%;height:40px;border-radius:8px;background:#0b0b0d}
 .gx-note{margin:-4px 2px 6px;font-size:11px;opacity:.55}
 .gx{position:fixed;inset:0;z-index:55;pointer-events:none;font:13px/1.2 system-ui,-apple-system,sans-serif;color:#f4f4ee;-webkit-user-select:none;user-select:none}
 .gx *{box-sizing:border-box}
 .gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:4px;padding:6px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
 .gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:38px;height:40px;padding:0 8px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:600 12px system-ui;cursor:pointer}
-.gx-b:active{background:rgba(255,255,255,.2)}.gx-b[disabled]{opacity:.3}.gx-b.on{background:rgba(232,255,58,.18);box-shadow:inset 0 0 0 1.5px #e8ff3a}
-.gx-b.ok{background:#e8ff3a;color:#111;padding:0 14px;font-weight:800;letter-spacing:.3px}.gx-b.warn{background:#e0201b}
+.gx-b:active{background:rgba(255,255,255,.2)}.gx-b[disabled]{opacity:.3}.gx-b.on{background:rgba(243,239,230,.18);box-shadow:inset 0 0 0 1.5px #f3efe6}
+.gx-b.ok{background:#f3efe6;color:#111;padding:0 14px;font-weight:800;letter-spacing:.3px}.gx-b.warn{background:#e0201b}
 .gx-sp{flex:1}.gx-sw{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0008}
 .gx-msg{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);max-width:92%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.72);font-size:12px;pointer-events:none;text-align:center}
 .gx-panel{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 62px);max-height:62vh;overflow:auto;padding:12px;background:rgba(24,24,27,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .gx-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .gx-tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:600 11px system-ui}
-.gx-tile.on{background:rgba(232,255,58,.16);box-shadow:inset 0 0 0 1.5px #e8ff3a;color:#e8ff3a}
+.gx-tile.on{background:rgba(243,239,230,.16);box-shadow:inset 0 0 0 1.5px #f3efe6;color:#f3efe6}
 .gx-row{display:flex;align-items:center;gap:10px;margin:10px 2px}.gx-row label{width:84px;font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px}.gx-row output{width:62px;text-align:right;font-size:12px;opacity:.9;font-variant-numeric:tabular-nums}
-.gx-row input[type=range]{flex:1;accent-color:#e8ff3a;height:28px}
+.gx-row input[type=range]{flex:1;accent-color:#f3efe6;height:28px}
 .gx-tabs{display:flex;gap:6px;margin-bottom:10px}.gx-tabs .gx-b{flex:1;height:34px}
 .gx-pal{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.gx-pal i{aspect-ratio:1;border-radius:9px;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}.gx-pal i.on{border-color:#fff}
 .gx-h{margin:10px 2px 6px;font-size:11px;opacity:.6;letter-spacing:.5px;text-transform:uppercase}
@@ -302,7 +302,7 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-hex{display:flex;align-items:center;gap:8px;margin-top:4px}.gx-hex input[type=text]{flex:1;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font:600 15px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}`;
 export function sprayBar(S, o) {                         // o: {onPaste, onClose, onChange, closeArmed}
   if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = GX_CSS; ((document.head || document.body).appendChild(st)); }
-  if (document.body.classList) document.body.classList.add('gxon');
+  if (document.body.classList) document.body.classList.add('gxon', 'spraying');
   const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
   top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
   let unB = null, reB = null, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
@@ -316,7 +316,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     const hand = mk('button', 'gx-b' + (S.mode === 'hand' ? ' on' : ''), svg('hand'), () => { S.end(); S.mode = S.mode === 'hand' ? 'pen' : 'hand'; say(S.mode === 'hand' ? 'Mode tangan: geser jari untuk menoleh & naik-turun' : 'Mode gambar: geser jari untuk melukis'); drawTop(); }); hand.title = 'Tangan: geser kamera';
     const tool = mk('button', 'gx-b' + (open === 'tool' ? ' on' : ''), svg(S.tool, 22), () => toggle('tool')); tool.title = TOOLS[S.tool].name;
     const col = mk('button', 'gx-b' + (open === 'color' ? ' on' : ''), '<span class="gx-sw" style="background:' + S.color + '"></span>', () => toggle('color')); col.title = 'Warna';
-    const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>TEMPEL</span>', async () => { if (S.busy) return; say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
+    const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'SAVE' : 'SELESAI') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
     top.append(close, un, re, hand, mk('span', 'gx-sp'), tool, col, ok);
     if (o.onChange) o.onChange();
   }
@@ -384,5 +384,5 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   }
   S.onStroke = () => { if (unB && (unB.disabled || !reB.disabled)) drawTop(); };   // Undo muncul seketika saat goresan pertama dimulai
   drawTop(); document.body.appendChild(el);
-  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { S.onStroke = null; el.remove(); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
+  return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { S.onStroke = null; el.remove(); if (document.body.classList) document.body.classList.remove('spraying'); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
 }

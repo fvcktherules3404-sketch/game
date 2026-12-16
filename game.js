@@ -1,9 +1,11 @@
 import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261050';
-import { initPhone } from './phone.js?v=20261050';
+import { initPhone } from './phone.js?v=20261060';
+import { createPhoneCam } from './cam.js?v=1';
+let pcam = null;
 import { bindPay } from './pay.js?v=20261050';
 import { createWall } from './wall.js?v=3';
-import { createTryOn } from './tryon.js?v=14';
-import { createExt } from './outdoor.js?v=20';
+import { createTryOn } from './tryon.js?v=31';
+import { createExt } from './outdoor.js?v=33';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
 const $ = s => document.querySelector(s);
@@ -164,7 +166,7 @@ function buildHGeo() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
-  hl = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.92, .86, .24)), new THREE.LineBasicMaterial({ color: 0xe8ff3a })); hl.position.set(0, -.56, 0); hl.visible = false;
+  hl = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.92, .86, .24)), new THREE.LineBasicMaterial({ color: 0xf3efe6 })); hl.position.set(0, -.56, 0); hl.visible = false;
   return g;
 }
 function plainMat(hex) {
@@ -321,7 +323,7 @@ async function loadPlayerGLB() {
 
 /* ---------- dunia 3D: toko, fasad kaca, jalan, properti ---------- */
 let mirrorG = null, MIRI = 1, accG = null, accSig = '';
-const MIR = [[-6, -5.96, 0, -6, -4.7], [-7.96, 4.7, Math.PI / 2, -6.8, 4.9], [7.96, 4.7, -Math.PI / 2, 6.9, 4.7]];   // x, z, rotasi, titik interaksi x, z
+const MIR = [[-6, -5.96, 0, -6, -4.7], [-7.96, 4.7, Math.PI / 2, -6.8, 4.9], [7.96, 1.9, -Math.PI / 2, 6.9, 1.9]];   // x, z, rotasi, titik interaksi x, z
 function placeMirror(i) { const m = MIR[i]; mirrorG.position.set(m[0], 1.3, m[1]); mirrorG.rotation.y = m[2]; const s = SPOTS.find(q => q.id === 'mirror'); if (s) { s.x = m[3]; s.z = m[4]; } try { localStorage.setItem('fvckgame.mir2', String(i)); } catch { } }
 function moveMirror() { MIRI = (MIRI + 1) % MIR.length; placeMirror(MIRI); toast('CERMIN DIPINDAH'); beep('step'); }
 let PM = null, CM = null, ballM = null, blob = null, FPH = null, FPI = null, HS = null, scrTex = null, scrCv = null, lastCart = -1;
@@ -345,7 +347,7 @@ function buildWorld() {
   const sBorn = lab(512, 112, (c, w, h) => { c.font = '900 56px Impact, sans-serif'; c.fillText('BORN TO DISOBEY', w / 2, h / 2 + 20); });
   const sCult = lab(512, 112, (c, w, h) => { c.font = '900 52px Impact, sans-serif'; c.fillText('SOCCER CULTURE', w / 2, h / 2 + 19); });
   const sDrop = lab(256, 170, (c, w, h) => { c.font = '900 44px Impact, sans-serif'; c.fillText('NEW DROP', w / 2, 70); c.font = '18px monospace'; c.fillText('PRE ORDER · READY', w / 2, 104); c.fillText('SCAN · TAP · BELI', w / 2, 130); });
-  const pos1 = lab(256, 360, (c, w, h) => { c.font = '900 80px Impact, sans-serif'; c.fillText('FVCK', w / 2, 120); c.fillText('THE', w / 2, 200); c.fillText('RULES', w / 2, 280); }, '#e8ff3a');
+  const pos1 = lab(256, 360, (c, w, h) => { c.font = '900 80px Impact, sans-serif'; c.fillText('FVCK', w / 2, 120); c.fillText('THE', w / 2, 200); c.fillText('RULES', w / 2, 280); }, '#f3efe6');
   const pos2 = lab(256, 360, (c, w, h) => { c.font = '900 120px Impact, sans-serif'; c.fillText('26', w / 2, 200); c.font = '20px monospace'; c.fillText('STREET · SOCCER · SOCIAL', w / 2, 300); }, '#e9e9e6');
   const sBall = ctex(128, 64, (c, w, h) => { c.fillStyle = '#f2f2f2'; c.fillRect(0, 0, w, h); c.fillStyle = '#111'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(10 + i * 22, 14 + (i % 2) * 30, 9, 0, 7); c.fill(); } });
   const mirT = ctex(128, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#6b7a8e'); g.addColorStop(.5, '#2b3442'); g.addColorStop(1, '#4a586b'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.09)'; c.beginPath(); c.moveTo(0, 20); c.lineTo(50, 0); c.lineTo(110, 0); c.lineTo(0, 120); c.fill(); });
@@ -384,7 +386,7 @@ function buildWorld() {
   bx(2.4, 1.9, .2, brickM(2.4, 1.9), 0, 3.65, 6.1); bx(.1, 2.7, .14, metal, -1.2, 1.35, 6.1); bx(.1, 2.7, .14, metal, 1.2, 1.35, 6.1); bx(2.4, .08, .14, metal, 0, 2.7, 6.1);
   pln(1.1, 2.6, glass, -.57, 1.35, 6.1); pln(1.1, 2.6, glass, .57, 1.35, 6.1); bx(.05, 2.6, .1, metal, 0, 1.35, 6.1);
   [-.12, .12].forEach(x => cyl(.014, .014, .7, metal, x, 1.05, 6.02));
-  bx(2, .01, .14, new THREE.MeshBasicMaterial({ color: 0xe8ff3a }), 0, .006, 5.55, { rs: false });
+  bx(2, .01, .14, new THREE.MeshBasicMaterial({ color: 0xf3efe6 }), 0, .006, 5.55, { rs: false });
   /* jalan di luar (terlihat lewat kaca) */
   const sw = new THREE.Mesh(new THREE.PlaneGeometry(60, 3), tm(T.pave, 60, 3, 2, { r: .85 })); sw.rotation.x = -Math.PI / 2; sw.position.set(0, 0, 7.6); sw.receiveShadow = true; scene.add(sw);
   const rd = new THREE.Mesh(new THREE.PlaneGeometry(60, 9), tm(T.asph, 60, 9, 2, { r: .95 })); rd.rotation.x = -Math.PI / 2; rd.position.set(0, -.1, 13.6); scene.add(rd);
@@ -430,10 +432,10 @@ function buildWorld() {
     pln(w, h, glow(sAks), sx - Math.sign(sx) * .012, sy, AZ, Math.PI / 2); }
   accG = new THREE.Group(); scene.add(accG);                                                        // isi meja (foto aksesoris), diisi syncAcc()
   /* kasir */
-  bx(3.2, 1.05, .9, black, 5, .525, 3.5, { cs: true }); bx(3.3, .06, 1, white, 5, 1.08, 3.5, { cs: true }); bx(3, .14, .02, new THREE.MeshBasicMaterial({ color: 0xe8ff3a }), 5, .5, 3.96, { rs: false });
+  bx(3.2, 1.05, .9, black, 5, .525, 3.5, { cs: true }); bx(3.3, .06, 1, white, 5, 1.08, 3.5, { cs: true }); bx(3, .14, .02, new THREE.MeshBasicMaterial({ color: 0xf3efe6 }), 5, .5, 3.96, { rs: false });
   scrCv = document.createElement('canvas'); scrCv.width = 256; scrCv.height = 160; scrTex = new THREE.CanvasTexture(scrCv); scrTex.colorSpace = THREE.SRGBColorSpace;
   bx(.56, .36, .04, black, 4.2, 1.42, 3.45); bx(.06, .2, .06, black, 4.2, 1.2, 3.45); pln(.5, .3, new THREE.MeshBasicMaterial({ map: scrTex }), 4.2, 1.42, 3.472, 0);
-  bx(.4, .015, .14, black, 4.2, 1.12, 3.2); bx(.22, .12, .2, black, 5.3, 1.17, 3.7); bx(.02, .02, .02, new THREE.MeshBasicMaterial({ color: 0xe8ff3a }), 5.3, 1.24, 3.8, { rs: false });
+  bx(.4, .015, .14, black, 4.2, 1.12, 3.2); bx(.22, .12, .2, black, 5.3, 1.17, 3.7); bx(.02, .02, .02, new THREE.MeshBasicMaterial({ color: 0xf3efe6 }), 5.3, 1.24, 3.8, { rs: false });
   bx(.06, 2.6, .3, metal, 3.4, 1.3, 2.2); bx(.06, 2.6, .3, metal, 6.6, 1.3, 2.2); bx(3.2, 2.6, .04, black, 5, 1.3, 2.06);
   [.5, 1.1, 1.7, 2.3].forEach((y, si) => { bx(3.2, .04, .3, metal, 5, y, 2.2); for (let k = 0; k < 6; k++) bx(.4, .3, .25, fabric(['#141414', '#e9e9e6', '#7d7d80', '#2c4a7a'][(k + si) % 4]), 3.75 + k * .48, y + .17, 2.2, { ry: (rnd() - .5) * .1 }); });
   /* bola */
@@ -460,7 +462,7 @@ function buildWorld() {
 }
 function drawScreen() {
   const n = cartCount(), c = scrCv.getContext('2d'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 160);
-  c.fillStyle = '#e8ff3a'; c.font = '900 26px Impact, sans-serif'; c.textAlign = 'center'; c.fillText('FVCKTHERULES', 128, 46);
+  c.fillStyle = '#f3efe6'; c.font = '900 26px Impact, sans-serif'; c.textAlign = 'center'; c.fillText('FVCKTHERULES', 128, 46);
   c.fillStyle = '#f2f2f2'; c.font = '16px monospace'; c.fillText(n ? n + ' ITEM DI TAS' : 'TAS KOSONG', 128, 86); c.fillText('[E] CHECKOUT', 128, 118); scrTex.needsUpdate = true;
 }
 
@@ -540,7 +542,7 @@ const SPOTS = [
   { id: 'aksesoris', x: -6.7, z: 1.85, lim: 1.5, t: 'PRESS E · MEJA AKSESORIS', go: () => openCatalog('acc') },
   { id: 'ball', x: 0, z: 0, lim: 1.3, t: 'PRESS E · TENDANG BOLA', go: kick },
   { id: 'mirror', x: -6, z: -4.7, lim: 1.4, t: 'PRESS E · CERMIN', go: () => say('CERMIN', 'Outfit check. Rules? Dilanggar.', [['COBA KAOS', openTryOn], ['PINDAH CERMIN', moveMirror], ['TUTUP']]) },
-  { id: 'outdoor', x: .5, z: -4.95, lim: 1.6, t: 'PRESS E · KE OUTDOOR', go: () => { if (!ext) return toast('Outdoor belum siap'); startDoorWalk(); } }
+  { id: 'outdoor', x: 6.9, z: 4.7, lim: 1.35, t: 'PRESS E · KE OUTDOOR', go: () => { if (!ext) return toast('Outdoor belum siap'); startDoorWalk(); } }
 ];
 function cashier() {
   beep('ding');
@@ -567,11 +569,11 @@ setFP(fp);
 $('#bView').addEventListener('click', () => { setFP(!fp); beep('step'); });
 addEventListener('keydown', e => { if (!paused && (e.key === 'v' || e.key === 'V')) setFP(!fp); });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (phone.isOpen()) phone.close(); else if ($('#say')) closeSay(); else if (panelOpen()) closePanel(); return; }
+  if (e.key === 'Escape') { if (pcam && pcam.active) pcam.close(); else if (phone.isOpen()) phone.close(); else if ($('#say')) closeSay(); else if (panelOpen()) closePanel(); return; }
   if ((e.key === 'p' || e.key === 'P') && started && !panelOpen() && !$('#say')) { phone.toggle(); return; }
   if (paused) return; const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-  if (k === 'e' || k === 'enter') { interact(); return; } keys[k] = true;
+  if (k === 'e') { eAct(); return; } if (k === 'enter') { interact(); return; } keys[k] = true;
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; jx = jy = 0; });
@@ -592,7 +594,8 @@ const lEnd = e => { if (e.pointerId === lid) lid = null; }; cv.addEventListener(
 let tapGuard = 0;
 document.addEventListener('click', e => { if (performance.now() < tapGuard) { e.stopPropagation(); e.preventDefault(); } }, true);
 const tapAct = e => { e.preventDefault(); tapGuard = performance.now() + 450; interact(); };
-$('#bAct').addEventListener('pointerdown', tapAct);
+const eAct = () => { if (ext && ext.active && !paused && !$('#say') && ext.kick()) return; interact(); };   // E di lapangan = tendang
+$('#bAct').addEventListener('pointerdown', e => { e.preventDefault(); eAct(); });
 if (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window) document.body.classList.add('is-touch');
 
 let hot = null;
@@ -602,7 +605,7 @@ function nearest() {
   for (const s of SPOTS) { const sx = s.id === 'ball' ? ball.x : s.x, sz = s.id === 'ball' ? ball.z : s.z; const d = Math.hypot(pl.x - sx, pl.z - sz) / s.lim; if (d < bs) { bs = d; best = s; } }
   return best;
 }
-function interact() { if (autoW) return; if (paused || $('#say')) return closeSay(); if (ext && ext.active) return ext.interact(); const s = nearest(); if (s) s.go(); }
+function interact() { if (autoW || (pcam && pcam.active)) return; if (paused || $('#say')) return closeSay(); if (ext && ext.active) return ext.interact(); const s = nearest(); if (s) s.go(); }
 $('#prompt').addEventListener('pointerdown', tapAct);
 
 const PR = .35;
@@ -661,6 +664,7 @@ function updateCamera(dt) {
 }
 function render(dt) {
   if (!renderer) return;
+  if (pcam && pcam.active) { pcam.render(); return; }
   if (ext && ext.active) { ext.render(dt); return; }
   const fpv = fp && started;
   PM.g.visible = !fpv; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; animHuman(PM, pl.walk, pl.moving);
@@ -701,19 +705,19 @@ let lastT = 0, lastR = 0, fAcc = 0, fN = 0;
 function setPrompt(txt) { const p = $('#prompt'); if (txt) { p.textContent = document.body.classList.contains('is-touch') ? txt.replace('PRESS E', 'TAP') : txt; p.hidden = false; } else p.hidden = true; }
 function setPausedExt(b) { paused = b; if (b) { for (const k in keys) keys[k] = false; jx = jy = 0; } }
 function exitToStore() {                       // dipanggil ext tepat saat cross-dissolve berganti adegan
-  ext.leave(); scene.add(PM.g); pl.x = .5; pl.z = -5.1; pl.ry = 0; pl.moving = true; cam.yaw = Math.PI; cam.pitch = .1; camInit = false; resize();
+  ext.leave(); scene.add(PM.g); pl.x = 7.4; pl.z = 4.7; pl.ry = -Math.PI / 2; pl.moving = true; cam.yaw = -Math.PI / 2; cam.pitch = .1; camInit = false; resize();
   autoW = { t: 0, T: .55, dir: 1 }; if (doorM) doorM.scale.y = .03;     // pemain melangkah masuk dari pintu yang masih terbuka, pintu menutup di belakangnya
 }
 /* jalan otomatis lewat pintu toko: pintu naik, pemain melangkah keluar, lalu cross-dissolve ke outdoor (tanpa layar hitam) */
 function startDoorWalk() {
   if (autoW || !ext) return; beep('door'); closeSay(); setPrompt(null);
-  autoW = { t: 0, T: Math.max(.3, Math.min(.9, (pl.z + 5.8) / 2.5)), dir: -1, fired: false };      // lama jalan menyesuaikan jarak ke pintu
+  autoW = { t: 0, T: Math.max(.3, Math.min(.9, (7.9 - pl.x) / 2.5)), dir: -1, fired: false };      // lama jalan menyesuaikan jarak ke pintu
 }
 function storeAuto(dt) {
   if (doorM) doorM.scale.y += ((autoW ? .03 : 1) - doorM.scale.y) * Math.min(1, dt * 7);
   if (!autoW) return false;
-  const a = autoW; a.t += dt; pl.x += (.5 - pl.x) * Math.min(1, dt * 8); pl.z += a.dir * 2.5 * dt;
-  let da = (a.dir < 0 ? Math.PI : 0) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 12);
+  const a = autoW; a.t += dt; pl.z += (4.7 - pl.z) * Math.min(1, dt * 8); pl.x -= a.dir * 2.5 * dt;
+  let da = -a.dir * Math.PI / 2 - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 12);
   pl.moving = true; const w0 = pl.walk; pl.walk += dt * 8; if (Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) beep('step');
   if (a.t >= a.T) { if (a.dir > 0) { autoW = null; pl.moving = false; } else if (!a.fired) { a.fired = true; ext.enter(() => { autoW = null; pl.moving = false; }); } }
   return true;
@@ -721,7 +725,8 @@ function storeAuto(dt) {
 function openTryOn() { if (!tryOn) return toast('Coba kaos belum siap'); if (fp) setFP(false); const go = () => { pl.ry = Math.atan2(-pl.x, -pl.z); tryOn.open(); }; if (ext) ext.cross(go, { dur: 700, zoom: .03 }); else go(); }
 function initExt() {
   try {
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.3), new THREE.MeshBasicMaterial({ color: 0xeaf3ff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); glow.position.set(.5, 1.15, -5.57); scene.add(glow);   // cahaya siang di balik pintu
+    const east = new THREE.Group(), dg = new THREE.Group(); east.position.set(7.93, 0, 4.7); east.rotation.y = -Math.PI / 2; dg.position.set(-.5, 0, 5.56); east.add(dg); scene.add(east);   // pintu di tembok timur, depan kasir
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.3), new THREE.MeshBasicMaterial({ color: 0xeaf3ff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); glow.position.set(.5, 1.15, -5.57); dg.add(glow);   // cahaya siang di balik pintu
     // pintu ke outdoor: sama seperti pintu fasad (dua daun berkaca, kusen logam, palang tengah, gagang tegak); titik putar di tepi atas, menggulung naik saat dibuka
     const mS = new THREE.MeshLambertMaterial({ color: 0x30343a }), mF = new THREE.MeshLambertMaterial({ color: 0x2b2b2e }), mH = new THREE.MeshLambertMaterial({ color: 0xc9ccd0 }), mG = new THREE.MeshLambertMaterial({ color: 0xa9c4e0, transparent: true, opacity: .4, depthWrite: false });
     doorM = new THREE.Group(); doorM.position.set(.5, 2.3, -5.52);
@@ -730,10 +735,10 @@ function initExt() {
       dpart(new THREE.BoxGeometry(.72, 2.3, .06), mS, cx, 1.15, 0); dpart(new THREE.BoxGeometry(.56, 1.5, .02), mG, cx, 1.3, .035);
       dpart(new THREE.BoxGeometry(.6, .04, .05), mF, cx, 2.07, .045); dpart(new THREE.BoxGeometry(.6, .04, .05), mF, cx, .53, .045);
       dpart(new THREE.CylinderGeometry(.014, .014, .7, 8), mH, sx * .1, 1.05, .075); });
-    dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); scene.add(doorM);
-    [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); scene.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); scene.add(lin);   // kusen tetap
+    dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
+    [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => openSticker({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 function frame(ts) {
@@ -768,7 +773,12 @@ function play() {
   $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; beep('door'); setMute(muted);
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
-phone = initPhone({ onOpen: () => { paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; } });
+phone = initPhone({ onOpen: () => { paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
+  if (!renderer || !started) return;
+  pcam = pcam || createPhoneCam({ renderer, camera, getPl: () => pl, getPM: () => PM, getCam: () => cam, getScene: () => (ext && ext.active ? ext.scene : scene), animHuman, toast, color: () => new THREE.Color(),
+    before: () => { if (ext && ext.active) ext.beforePhoto(); else { blob.visible = false; FPH.visible = false; ballM.position.set(ball.x, .28, ball.z); } },
+    restore: () => { camInit = false; resize(); } });
+  pcam.open(); } });
 $('#bPhone').onclick = () => { if (started && !panelOpen()) phone.toggle(); };
 $('#bPlay').onclick = play; $('#bHow').onclick = () => showRaw('HOW TO PLAY', howHTML);
 $('#bQuick').onclick = () => openCatalog('all');

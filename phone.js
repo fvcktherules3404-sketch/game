@@ -73,7 +73,7 @@ async function loadReplies(id) {
   return (data.replies[id] = s.docs.map(d => ({ id: d.id, ...d.data() })));
 }
 
-export function initPhone({ onOpen, onClose, onWeb } = {}) {
+export function initPhone({ onOpen, onClose, onWeb, onCamera } = {}) {
   const root = document.createElement('div'); root.id = 'phone'; root.className = 'ph-wrap'; root.hidden = true;
   root.innerHTML = `<button class="ph-x" aria-label="Tutup HP">✕</button>
   <div class="ph-device"><i class="ph-key k1"></i><i class="ph-key k2"></i><i class="ph-key k3"></i>
@@ -98,9 +98,10 @@ export function initPhone({ onOpen, onClose, onWeb } = {}) {
     app.innerHTML = `<div class="ph-widget"><div class="ph-bigtime">${tm}</div><div class="ph-date">${esc(dt)}</div></div>
     <div class="ph-grid">
       <button data-open="berita"><span class="ph-ic" style="background:#ffca1f;color:#111">${ICON.news}</span><em>Berita</em></button>
-      <button data-open="diskusi"><span class="ph-ic" style="background:#45e08f;color:#111">${ICON.chat}</span><em>Diskusi</em></button>
+      <button data-open="diskusi"><span class="ph-ic" style="background:#d9d4c7;color:#111">${ICON.chat}</span><em>Diskusi</em></button>
       <button data-open="lacak"><span class="ph-ic" style="background:#ffe1b0;color:#111">${ICON.pack}</span><em>Lacak</em></button>
       <button data-open="resi"><span class="ph-ic" style="background:#c3effd;color:#111">${ICON.truck}</span><em>Cek Resi</em></button>
+      <button data-cam><span class="ph-ic" style="background:#3b3a37;color:#fffdf3"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><em>Kamera</em></button>
       <button data-open="pel"><span class="ph-ic" style="background:#ff5f1f;color:#fffdf3">${ICON.wallet}</span><em>Pelunasan</em></button>
       <button data-web="${JOURNAL_URL}"><span class="ph-ic" style="background:#111;color:#fffdf3">${ICON.book}</span><em>Jurnal</em></button>
       <button data-web="${MAIN_URL}"><span class="ph-ic" style="background:#b5c4ff;color:#111">${ICON.shop}</span><em>Toko</em></button>
@@ -268,6 +269,7 @@ export function initPhone({ onOpen, onClose, onWeb } = {}) {
   app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'phQ') { e.preventDefault(); findOrder(view.n); } });
   const closePhone = () => { if (!open) return; open = false; root.hidden = true; clearInterval(clk); clearTimeout(wt); app.innerHTML = ''; if (webOn) { webOn = false; onWeb && onWeb(false); } onClose && onClose(); };
   let clk = 0;
+  root.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-cam]')) { closePhone(); onCamera && onCamera(); } });
   const openPhone = () => { if (open) return; open = true; hist = []; view = { n: 'home' }; root.hidden = false; onOpen && onOpen(); render(); clk = setInterval(() => { clock(); if (view.n === 'home') renderHome(); }, 20000); };
   root.querySelector('.ph-x').onclick = closePhone;
   root.addEventListener('pointerdown', e => { if (e.target === root) closePhone(); });                 // ketuk di luar HP = tutup
