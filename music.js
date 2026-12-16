@@ -6,10 +6,19 @@ const ERR = { 2: 'Link video tidak valid.', 5: 'Video tidak bisa diputar di brow
 
 export function createMusic({ $, isMuted, setMuted }) {
   const pop = $('#snd'), info = $('#sndInfo'), vol = $('#sndVol'), muteBtn = $('#sndMute');
-  let doc = null, player = null, ready = false, unlocked = false, cur = '', err = '', localVol = Number(localStorage.getItem('fvckgame.vol') ?? 100);
+  let skew = 0, synced = false, doc = null, player = null, ready = false, unlocked = false, cur = '', err = '', localVol = Number(localStorage.getItem('fvckgame.vol') ?? 100);
   vol.value = localVol;
 
   const say = t => { info.textContent = t; };
+
+  // SINKRON: semua orang mendengar menit yang sama. Posisi lagu = jam server mod durasi video (lagu berputar terus seperti radio).
+  async function clock() {
+    try { const t0 = Date.now(), r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now(), h = r.headers.get('date');
+      if (h) skew = new Date(h).getTime() + 500 - (t0 + t1) / 2; } catch (e) { }                 // selisih jam HP vs server (Date header resolusi 1 dtk)
+  }
+  const target = () => { const d = player && player.getDuration ? player.getDuration() : 0; return d > 5 ? ((Date.now() + skew) / 1000) % d : 0; };
+  const seekSync = () => { try { const t = target(); if (t > 0) player.seekTo(t, true); } catch (e) { } };
+  setInterval(() => { try { if (!ready || !player || player.getPlayerState() !== 1) return; const t = target(); if (t > 0 && Math.abs(player.getCurrentTime() - t) > 2.5) player.seekTo(t, true); } catch (e) { } }, 15000);   // koreksi melenceng
   function sync() {
     muteBtn.textContent = isMuted() ? '🔇  Suara mati — ketuk untuk menyalakan' : '🔊  Suara nyala — ketuk untuk mematikan';
     if (!doc || !doc.videoId) return say('Belum ada musik yang dipilih admin.');
@@ -25,15 +34,15 @@ export function createMusic({ $, isMuted, setMuted }) {
     const v = Math.round((Number(doc.volume ?? 60) || 0) * localVol / 100);
     try {
       player.setVolume(Math.max(0, Math.min(100, v)));
-      if (doc.videoId && cur !== doc.videoId) { cur = doc.videoId; err = ''; want ? player.loadVideoById(cur) : player.cueVideoById(cur); return; }
-      if (want) { if (player.getPlayerState() !== 1) player.playVideo(); } else if (player.getPlayerState() === 1) player.pauseVideo();
+      if (doc.videoId && cur !== doc.videoId) { cur = doc.videoId; err = ''; synced = false; want ? player.loadVideoById(cur) : player.cueVideoById(cur); return; }
+      if (want) { if (player.getPlayerState() !== 1) player.playVideo(); } else if (player.getPlayerState() === 1) { player.pauseVideo(); synced = false; }
     } catch (e) { console.warn('musik', e); }
   }
   function boot() {
     if (player || !doc || !doc.videoId) return;
     const make = () => { player = new YT.Player('ytP', { width: '100%', height: '100%', playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, loop: 1, disablekb: 1 }, events: {
       onReady: () => { ready = true; apply(); },
-      onStateChange: e => { if (e.data === 0) { try { player.playVideo(); } catch { } } },        // ulang terus
+      onStateChange: e => { if (e.data === 0) { synced = false; try { player.playVideo(); } catch { } } else if (e.data === 1 && !synced) { synced = true; seekSync(); } },   // ulang terus; mulai main = loncat ke menit bersama
       onAutoplayBlocked: () => say('Browser menahan suara. Ketuk layar sekali lagi.'),
       onError: e => { err = ERR[e.data] || 'Video tidak bisa diputar.'; apply(); } } }); };
     if (window.YT && YT.Player) return make();
@@ -56,7 +65,7 @@ export function createMusic({ $, isMuted, setMuted }) {
   muteBtn.onclick = () => setMuted(!isMuted());
   vol.oninput = () => { localVol = Number(vol.value); localStorage.setItem('fvckgame.vol', localVol); apply(); };
 
-  listen();
+  clock().then(() => { if (synced) seekSync(); }); listen();
   return {
     start() { unlocked = true; apply(); },     // dipanggil dari tombol PLAY (sentuhan pertama = izin suara dari browser)
     apply,

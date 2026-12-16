@@ -265,3 +265,5 @@ body.spraying #prompt{display:none!important}
 body.spraying #joy{transform:scale(.6);transform-origin:left bottom}
 body.infield #bAct{display:block!important}
 body.inpen #touch{display:none}
+
+body.incam #fieldDock, body.inpen #fieldDock, body.tryon #fieldDock { display: none !important; }   /* tombol pinalti/grafiti tidak tampil saat mode foto / pinalti / coba kaos */

@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=30';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=31';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -415,16 +415,16 @@ export function createExt(c) {
   const hudOn = on => { if (hud) hud.style.display = on ? 'block' : 'none'; if (hint) hint.style.display = on ? 'block' : 'none'; };
   const hudSet = () => { };                          // mode pinalti bersih: tidak ada tulisan di layar
   // tombol aksi lapangan: 'pinalti' (dan 'grafiti' bila dekat tembok lapangan), sejajar di tengah bawah
-  let dock = null, dockKey = '', dockSurf = null;
+  let dock = null, dockKey = '', dockSurf = null, dockHold = 0;
   const mkDock = () => { if (dock || typeof document === 'undefined' || !document.body || !document.body.appendChild) return; try {
-    dock = document.createElement('div'); dock.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:none;gap:10px;z-index:12;pointer-events:none';
+    dock = document.createElement('div'); dock.id = 'fieldDock'; dock.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:none;gap:10px;z-index:12;pointer-events:none';
     const mk = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'pointer-events:auto;min-width:104px;padding:10px 20px;border-radius:999px;border:2px solid #111;background:#fffdf3;color:#111;font:600 14px system-ui,sans-serif;text-transform:none;box-shadow:0 3px 0 #111;cursor:pointer'; b.addEventListener('click', e => { e.stopPropagation(); fn(); }); return b; };
     dock.pen = mk('pinalti', () => startPen()); dock.gra = mk('grafiti', () => { if (dockSurf) startSpray(dockSurf); });
     dock.append(dock.pen, dock.gra); (document.querySelector('#hud') || document.body).appendChild(dock); } catch { dock = null; } };
   const fieldWall = () => { if (st.zone !== 'out' || !inField()) return null; const pl = c.getPl(); let r = null, rd = 3.2;
     SURFS.forEach(sf => { if (!sf.field) return; const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz; if (dd > 0 && dd < rd && ss > -.3 && ss < sf.len + .3) { r = sf; rd = dd; } }); return r; };
   const dockHide = () => { if (dock && dockKey) { dock.style.display = 'none'; dockKey = ''; } };
-  const fieldKey = () => { const off = sp || auto || pen.active || st.zone !== 'out' || !inField(), w = off ? null : fieldWall(); return { w, key: off ? '' : w ? 'pg' : 'p' }; };
+  const fieldKey = () => { const off = sp || auto || pen.active || performance.now() < dockHold || st.zone !== 'out' || !inField(), w = off ? null : fieldWall(); return { w, key: off ? '' : w ? 'pg' : 'p' }; };
   ext.fieldAct = () => fieldKey().key; ext.startPen = () => startPen();           // 'p' = hanya pinalti, 'pg' = pinalti + grafiti, '' = tidak ada
   const dockUpdate = () => { mkDock(); if (!dock) return; const { w, key } = fieldKey();
     dockSurf = w; if (key === dockKey) return; dockKey = key; dock.style.display = key ? 'flex' : 'none'; dock.gra.style.display = w ? '' : 'none'; };
@@ -478,7 +478,7 @@ export function createExt(c) {
   ext.kick = () => { if (pen.active || sp || auto || !inField()) return false; const pl = c.getPl(), b = st.ball; if (Math.hypot(pl.x - b.x, pl.z - b.z) > 1.5) { c.toast('Dekati bola dulu'); return true; }
     b.vx = Math.sin(pl.ry) * 10; b.vz = Math.cos(pl.ry) * 10; b.vy = 3.5; c.beep && c.beep('step'); return true; };
   function startPen() {
-    if (pen.active || auto) return; mkHud(); c.setPrompt(null); if (dock) { dock.style.display = 'none'; dockKey = ''; }
+    if (pen.active || auto) return; mkHud(); c.setPrompt(null); dockHold = performance.now() + 1600; if (dock) { dock.style.display = 'none'; dockKey = ''; }
     ext.cross(() => {
       const PM = c.getPM(); pen.active = true; pen.state = 'aim'; pen.aim = 0; pen.power = 0; pen.drag = null; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0;
       PM.g.visible = false; bodyCls('infield', false); bodyCls('inpen', true); lean.rotation.z = 0; hudOn(true); c.setPrompt(null); st.fovKick = 6;
@@ -536,7 +536,7 @@ export function createExt(c) {
   ext.update = function (dt, inp) {
     const pl = c.getPl(), PM = c.getPM(), cm = c.getCam ? c.getCam() : { yaw: 0, pitch: 0 }, k = inp.keys || {};
     animDoors(dt); paintSome();
-    if (pen.active) { penUpdate(dt); ballM.position.set(st.ball.x, st.ball.y, st.ball.z); return; }
+    if (pen.active) { dockHide(); penUpdate(dt); ballM.position.set(st.ball.x, st.ball.y, st.ball.z); return; }
     if (auto) { dockHide(); autoStep(dt); return; }
     if (inp.paused) { dockHide(); pl.moving = false; st.vx = approach(st.vx, 0, 12, dt); st.vz = approach(st.vz, 0, 12, dt); return; }
     if (sp) { dockHide(); sprayMove(dt, inp); return; }
