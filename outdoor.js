@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=8';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=10';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -257,13 +257,16 @@ export function createExt(c) {
       const ctl = createSpray({ W: sf.W, H: sf.H, wall: sf.wall, sink }), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
       const can = new T.Group(); cyl(.035, .035, .17, 0xd8282b, 0, 0, 0, can, 12).rotation.x = Math.PI / 2; cyl(.03, .03, .045, 0x2b2b2b, 0, 0, .1, can, 12).rotation.x = Math.PI / 2; box(.02, .02, .03, 0xdddddd, 0, 0, .13, can); can.visible = false; outG.add(can);
-      PM.g.visible = false; sp = { sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
+      const part = list => { const g = new T.Group(); list.forEach(([w, h, dp, col, y, z]) => box(w, h, dp, col, 0, y, z, g)); g.visible = false; outG.add(g); return g; };
+      // posisi lokal: y = 0 titik sentuh, z = keluar dari tembok
+      const tools = { kuas: part([[.2, .07, .03, 0xd8282b, -.02, .03], [.21, .045, .04, 0xc9ced3, -.075, .045], [.05, .2, .03, 0xb07a3f, -.19, .09]]), pena: part([[.035, .03, .05, 0x222222, 0, .03], [.07, .16, .07, 0x1f4fd8, -.08, .09]]), hapus: part([[.24, .17, .03, 0xe9e4d8, 0, .025], [.15, .1, .05, 0xd6cdb8, -.02, .06]]) };
+      PM.g.visible = false; sp = { tools, sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
       pl.ry = Math.atan2(-sf.nx, -sf.nz); if (cm) { cm.yaw = sp.yaw; cm.pitch = sp.pitch; } st.camPos = null; st.fovKick = 6; st.vx = st.vz = 0; pl.moving = false;
       ui.say('Geser jari di tembok untuk menyemprot. Joystick = geser / maju-mundur.'); c.setPrompt('PRESS E · SELESAI');
     }, { dur: 700, zoom: .04 });
   }
   function sprayDestroy() {
-    const x = sp; if (!x) return; sp = null; x.ctl.discard(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); }
+    const x = sp; if (!x) return; sp = null; x.ctl.discard(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); Object.values(x.tools).forEach(g => outG.remove(g)); }
     const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), [px, pz] = surfPos(x.sf, x.s, x.d); PM.g.visible = true; pl.x = px; pl.z = pz; PM.g.position.set(px, 0, pz); PM.g.rotation.y = pl.ry; pl.moving = false;
     st.camPos = null; st.fovKick = 5; st.vx = st.vz = 0; if (cm) { cm.yaw = x.yaw; cm.pitch = .12; } c.setPrompt(null);
   }
@@ -497,9 +500,11 @@ export function createExt(c) {
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
       sp.acc += dt; if (sp.acc > .033) { sp.acc = 0; sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } }); }     // unggah draf maks ~30x/dtk
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
-      const h = sp.hit; sp.ring.visible = sp.can.visible = !!h;
+      const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
       if (h) { const r = Math.max(.02, sp.ctl.size / 2 / PPM), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
-        sp.can.position.set(cam.position.x + f[0] * .6 + rg[0] * .1, 1.6 + f[1] * .6 - .12, cam.position.z + f[2] * .6 + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); }
+        sp.can.position.set(cam.position.x + f[0] * .6 + rg[0] * .1, 1.6 + f[1] * .6 - .12, cam.position.z + f[2] * .6 + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z);
+        const g = sp.tools[tl]; if (g) { const rub = tl === 'hapus' ? Date.now() * .018 : 0, a = rub ? Math.cos(rub) * .05 : 0, sc = clamp(sp.ctl.size / 50, .8, 2);   // lap: gerakan menggosok melingkar
+          g.position.set(h.x + rg[0] * a, h.y + (rub ? Math.sin(rub) * .035 : 0), h.z + rg[2] * a); g.rotation.y = Math.atan2(sf.nx, sf.nz); g.rotation.z = rub ? Math.sin(rub) * .25 : -.35; g.scale.set(sc, sc, sc); } }
       c.renderer.clear(); c.renderer.render(scene, cam); return;
     }
     if (st.reveal) { cm.yaw = approach(cm.yaw, st.revealTo, 3.2, dt); if (!auto) { cm.yaw = st.revealTo; st.reveal = 0; } }   // kamera berputar dari depan (lihat toko) ke belakang pemain

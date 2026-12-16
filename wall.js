@@ -49,11 +49,13 @@ export function createWall(id, api = WALL_API) {
     for (const p of w.pieces) {
       if (!visibleBox(p, wx0, wy0, ww, wh)) continue;
       const im = w.imgs.get(p.id); if (!im) continue;
-      ctx.save(); ctx.translate((p.x + p.w / 2 - wx0) * sx, (p.y + p.h / 2 - wy0) * sy);
+      ctx.save(); if (p.kind === 'erase') ctx.globalCompositeOperation = 'destination-out'; ctx.translate((p.x + p.w / 2 - wx0) * sx, (p.y + p.h / 2 - wy0) * sy);
       if (p.rot) ctx.rotate(p.rot * Math.PI / 180);
       ctx.drawImage(im, -p.w * sx / 2, -p.h * sy / 2, p.w * sx, p.h * sy); ctx.restore();
     }
+    if (w.preview && ctx.setTransform) { ctx.save(); ctx.setTransform(sx, 0, 0, sy, -wx0 * sx, -wy0 * sy); w.preview(ctx); ctx.restore(); }   // sapuan penghapus yang belum ditempel
   };
+  w.touch = emit;
   w.submit = async function (kind, box, blob) {
     const png = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
     const r = await fetch(`${api}/v1/walls/${id}/pieces`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Device': deviceId() }, body: JSON.stringify({ kind, x: box.x, y: box.y, w: box.w, h: box.h, rot: box.rot || 0, png }) });

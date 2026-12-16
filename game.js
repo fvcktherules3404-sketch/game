@@ -1,9 +1,9 @@
 import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261050';
 import { initPhone } from './phone.js?v=20261050';
 import { bindPay } from './pay.js?v=20261050';
-import { createWall } from './wall.js?v=2';
-import { createTryOn } from './tryon.js?v=9';
-import { createExt } from './outdoor.js?v=15';
+import { createWall } from './wall.js?v=3';
+import { createTryOn } from './tryon.js?v=11';
+import { createExt } from './outdoor.js?v=17';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=3';
 const $ = s => document.querySelector(s);
