@@ -316,8 +316,12 @@ export function createExt(c) {
   // ---------- perabot jalan: lampu, bangku, tong, pohon ----------
   const lamp = (x, z) => { box(.12, 4.4, .12, 0x2b2b2b, x, 2.2, z); box(.9, .12, .12, 0x2b2b2b, x + .35, 4.4, z); box(.3, .1, .3, 0xfff3c4, x + .75, 4.32, z); solidBox(x - .15, z - .15, x + .15, z + .15); };
   [[-3, -12.5], [9, -12.5], [15.5, -12.5], ].forEach(([x, z]) => lamp(x, z));
-  [[-4.5, -9.6, 0], [3.5, -13.2, 0], [11.5, -5.2, Math.PI / 2]].forEach(([x, z, r]) => { const g = new T.Group(); box(1.8, .1, .5, 0x8a5a34, 0, .5, 0, g); box(1.8, .5, .08, 0x8a5a34, 0, .82, -.22, g); box(.1, .5, .5, 0x2b2b2b, -.8, .25, 0, g); box(.1, .5, .5, 0x2b2b2b, .8, .25, 0, g); g.position.set(x, 0, z); g.rotation.y = r; outG.add(g);
-    solidBox(x - (r ? .3 : 1), z - (r ? 1 : .3), x + (r ? .3 : 1), z + (r ? 1 : .3)); });
+  const SEATS = [];                                                                                          // titik duduk bangku: {x, z, ry} (ry = arah hadap pemain saat duduk)
+  const BENCHES = [[-4.5, -9.6, 0], [3.5, -13.2, 0], [6.8, -14.4, Math.PI]];                               // [x, z, putaran]; bangku ke-3 menghadap TEMBOK UTARA (grafiti)
+  BENCHES.forEach(([x, z, r]) => { const g = new T.Group(); box(1.8, .1, .5, 0x8a5a34, 0, .5, 0, g); box(1.8, .5, .08, 0x8a5a34, 0, .82, -.22, g); box(.1, .5, .5, 0x2b2b2b, -.8, .25, 0, g); box(.1, .5, .5, 0x2b2b2b, .8, .25, 0, g); g.position.set(x, 0, z); g.rotation.y = r; outG.add(g);
+    const bs = Math.sin(r), bc = Math.cos(r), side = Math.abs(bs) > .5;
+    solidBox(x - (side ? .3 : 1), z - (side ? 1 : .3), x + (side ? .3 : 1), z + (side ? 1 : .3));
+    [-.45, .45].forEach(sx => SEATS.push({ x: x + sx * bc - .04 * bs, z: z - sx * bs - .04 * bc, ry: r })); });      // dua tempat duduk per bangku
   [[-7.3, -17.5], [18.9, -17.5], [-9.3, -10.5]].forEach(([x, z]) => { box(.7, 1, .7, 0x3d6b4a, x, .5, z); solidBox(x - .35, z - .35, x + .35, z + .35); });
   [[10.5, -4.2], [18.6, -5], [-7.5, -15.4], [18.8, -15.4]].forEach(([x, z]) => { const g = new T.Group(); const tr = new T.Mesh(new T.CylinderGeometry(.12, .17, 2.4, 7), mat(0x5a3d26)); tr.position.y = 1.2; g.add(tr);
     [[0, 3.1, 0, 1.25], [.5, 2.5, .3, .9], [-.4, 2.6, -.3, .85]].forEach(([a, b, d2, r]) => { const f = new T.Mesh(new T.IcosahedronGeometry(r, 0), mat(0x3f7d3a)); f.position.set(a, b, d2); g.add(f); });
@@ -437,6 +441,59 @@ export function createExt(c) {
   const dockUpdate = () => { mkDock(); if (!dock) return; const { w, key } = fieldKey();
     dockSurf = w; if (key === dockKey) return; dockKey = key; dock.style.display = key ? 'flex' : 'none'; dock.gra.style.display = w ? '' : 'none'; };
   // ---------- jalan otomatis lewat pintu ----------
+  // ---------- DUDUK DI BANGKU ----------
+  // go (melangkah ke kursi) -> settle (tunggu animasi jalan reda, simpan pose kaki) -> seated (kaki ditekuk) -> up (bangun)
+  let sitS = null, _sit = null;
+  const SIT_ANG = 80 * Math.PI / 180, SIT_BONES = ['LeftUpperLeg', 'LeftLowerLeg', 'RightUpperLeg', 'RightLowerLeg'];
+  const sitTmp = () => _sit || (_sit = { inv: new T.Matrix4(), vp: new T.Vector3(), vs: new T.Vector3(), qp: new T.Quaternion(), qw: new T.Quaternion(), qr: new T.Quaternion(), ax: new T.Vector3(1, 0, 0) });
+  function sitCapture(H) {
+    if (!sitS) return; sitS.base = null; sitS.basePM = H;
+    if (H && H.glb && H.root) { const b = SIT_BONES.map(n => H.root.getObjectByName(n)); if (b.every(Boolean)) { sitS.bones = b; sitS.base = b.map(x => x.quaternion.clone()); } }
+  }
+  function sitRestore() { const s = sitS; if (s && s.base && s.bones) s.bones.forEach((b, i) => b.quaternion.copy(s.base[i])); }
+  function sitPose(H) {                                                              // dipanggil tiap frame SESUDAH animHuman
+    const s = sitS; if (!s || s.phase === 'go' || s.phase === 'settle') return;
+    if (s.basePM !== H) sitCapture(H);
+    const k = s.k;
+    if (H.glb && s.base) {
+      const t = sitTmp(), g = H.g; g.updateMatrixWorld(true);
+      const rot = (b, base, ang) => {                                                // putar tulang di ruang karakter (sumbu x = kiri-kanan), tanpa menumpuk
+        t.inv.copy(g.matrixWorld).invert().multiply(b.parent.matrixWorld); t.inv.decompose(t.vp, t.qp, t.vs);
+        t.qr.setFromAxisAngle(t.ax, ang); t.qw.copy(t.qp).multiply(base).premultiply(t.qr); b.quaternion.copy(t.qp.invert()).multiply(t.qw); b.updateMatrixWorld(true); };
+      const B = s.bones, Q0 = s.base;
+      rot(B[0], Q0[0], -SIT_ANG * k); rot(B[2], Q0[2], -SIT_ANG * k);                // paha ke depan
+      rot(B[1], Q0[1], SIT_ANG * k); rot(B[3], Q0[3], SIT_ANG * k);                  // betis kembali tegak
+      H.g.position.y = -.22 * k;
+    } else if (!H.glb && H.L && H.R) { H.L.rotation.x = H.R.rotation.x = -Math.PI / 2 * k; H.g.position.y = -.3 * k; }   // tubuh balok: kaki lurus ke depan
+  }
+  function sitDown(seat) {
+    if (sitS || auto || sp || pen.active) return; const pl = c.getPl();
+    c.beep && c.beep('step'); trk('duduk', 'bangku'); c.setPrompt(null);
+    sitS = { seat, phase: 'go', t: 0, k: 0, x0: pl.x, z0: pl.z, base: null, bones: null, basePM: null }; st.vx = st.vz = 0;
+  }
+  function standUp() { if (!sitS || sitS.phase !== 'seated' || sitS.t < .3) return; sitS.phase = 'up'; c.beep && c.beep('step'); c.setPrompt(null); }
+  function sitFinish() {
+    const s = sitS, pl = c.getPl(), PM = c.getPM(); sitRestore(); PM.g.position.y = 0; sitS = null;
+    pl.x = s.seat.x + Math.sin(s.seat.ry) * 1; pl.z = s.seat.z + Math.cos(s.seat.ry) * 1; pushOut(pl, solids); pl.moving = false; st.vx = st.vz = 0; PM.g.position.set(pl.x, 0, pl.z); c.setPrompt(null);
+  }
+  function sitUpdate(dt, inp) {
+    const s = sitS, pl = c.getPl(), PM = c.getPM(), k = inp.keys || {}, se = s.seat; s.t += dt;
+    const turn = () => { let da = se.ry - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 10); };
+    if (s.phase === 'go') {
+      const u = Math.min(1, s.t / .45), e = u * u * (3 - 2 * u); pl.x = s.x0 + (se.x - s.x0) * e; pl.z = s.z0 + (se.z - s.z0) * e; turn();
+      pl.moving = true; const w0 = pl.walk || 0; pl.walk = w0 + dt * 8; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step');
+      if (u >= 1) { s.phase = 'settle'; s.t = 0; }
+    } else if (s.phase === 'settle') {
+      pl.moving = false; pl.x = se.x; pl.z = se.z; turn();
+      if (s.t > .8 || !PM.glb || PM.blend < .03) { pl.ry = se.ry; sitCapture(PM); s.phase = 'seated'; s.t = 0; }
+    } else if (s.phase === 'seated') {
+      s.k = approach(s.k, 1, 7, dt); pl.x = se.x; pl.z = se.z; pl.ry = se.ry; pl.moving = false; c.setPrompt('PRESS E · BANGUN');
+      const mv = Math.hypot((k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0)); if (mv > .5) standUp();
+    } else if (s.phase === 'up') {
+      s.k = approach(s.k, 0, 9, dt); if (s.k < .03) { sitFinish(); return; }
+    }
+    PM.g.position.set(pl.x, PM.g.position.y, pl.z); PM.g.rotation.y = pl.ry;
+  }
   let auto = null;                                  // {t,T,dx,dz,tx,tz,door,then,fired}: berjalan lurus ke arah (dx,dz) sambil merapat ke sumbu pintu (tx atau tz)
   function autoStep(dt) {
     const a = auto, pl = c.getPl(), PM = c.getPM(); a.t += dt; const dx = a.dx || 0, dz = a.dz || 0;
@@ -465,6 +522,7 @@ export function createExt(c) {
   // ---------- spot interaksi (x,z,lim = radius; atau box:[x0,z0,x1,z1]) ----------
   const SPOTS = [
     { x: DOOR_X + 1, z: DOOR_Z, lim: 1.7, t: 'PRESS E · MASUK TOKO', go: goStore },
+    ...SEATS.map(q => ({ x: q.x, z: q.z, lim: 1.25, t: 'PRESS E · DUDUK', go: () => sitDown(q) })),
     { x: 18.6, z: EZ - 1.1, lim: 1.3, t: 'PRESS E · CERMIN · COBA KAOS', go: tryStall },
     { x: 16.2, z: EZ - 1.3, lim: 1.6, t: 'PRESS E · KAOS PRE ORDER', go: tryStall },
     { x: EX - 1.3, z: 4, lim: 1.6, t: 'PRESS E · KAOS READY STOCK', go: tryStall },
@@ -536,7 +594,7 @@ export function createExt(c) {
   ext.leave = function () {
     if (ext.active) trk('outdoor', 'kembali ke toko');
     if (dock) { dock.style.display = 'none'; dockKey = ''; }
-    ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
+    ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
   };
   const animDoors = dt => {
@@ -549,6 +607,7 @@ export function createExt(c) {
     if (pen.active) { dockHide(); penUpdate(dt); ballM.position.set(st.ball.x, st.ball.y, st.ball.z); return; }
     if (auto) { dockHide(); autoStep(dt); return; }
     if (inp.paused) { dockHide(); pl.moving = false; st.vx = approach(st.vx, 0, 12, dt); st.vz = approach(st.vz, 0, 12, dt); return; }
+    if (sitS) { dockHide(); sitUpdate(dt, inp); return; }
     if (sp) { dockHide(); sprayMove(dt, inp); return; }
     if (k.arrowleft) cm.yaw -= dt * 2; if (k.arrowright) cm.yaw += dt * 2;
     const ix = (k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), iz = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0);
@@ -571,7 +630,7 @@ export function createExt(c) {
     const now = performance.now();
     if (st.zone === 'house' && dirtyS && now - lastS > 500) { paintGlass(); dirtyS = false; lastS = now; }
   };
-  ext.interact = () => { if (sp) { sprayClose(); return; } if (pen.active || auto) return; const s = near(); if (s) s.go(); };
+  ext.interact = () => { if (sitS) { standUp(); return; } if (sp) { sprayClose(); return; } if (pen.active || auto) return; const s = near(); if (s) s.go(); };
   function renderInner(dt) {
     const PM = c.getPM(), pl = c.getPl(), cm = c.getCam ? c.getCam() : { yaw: 0, pitch: 0 }, fpv = c.isFP ? c.isFP() : false;
     if (PM.g.parent !== scene) scene.add(PM.g);                                       // jaga-jaga: karakter harus selalu ada di scene ini
@@ -595,18 +654,18 @@ export function createExt(c) {
       c.renderer.clear(); c.renderer.render(scene, cam); return;
     }
     if (st.reveal) { cm.yaw = approach(cm.yaw, st.revealTo, 3.2, dt); if (!auto) { cm.yaw = st.revealTo; st.reveal = 0; } }   // kamera berputar dari depan (lihat toko) ke belakang pemain
-    PM.g.visible = !fpv; if (c.animHuman) c.animHuman(PM, pl.walk, pl.moving);
+    PM.g.visible = !fpv; if (c.animHuman) c.animHuman(PM, pl.walk, pl.moving); if (sitS) sitPose(PM);
     blob.visible = !fpv; blob.position.set(pl.x, gy(pl.x, pl.z) + .02, pl.z);
     const lim = fpv ? 1.25 : .8, lo = fpv ? -1.25 : -.4; cm.pitch = clamp(cm.pitch, lo, lim);
     const p = cm.pitch, cp = Math.cos(p), sp2 = Math.sin(p), sy = Math.sin(cm.yaw), cy = Math.cos(cm.yaw), dir = [sy * cp, sp2, -cy * cp], rgt = [cy, 0, sy], px = pl.x, pz = pl.z;
     if (fpv) { const bob = pl.moving ? Math.sin(pl.walk * 2) * .03 : 0; cam.position.set(px + sy * .08, 1.62 + bob, pz - cy * .08); cam.lookAt(cam.position.x + dir[0], cam.position.y + dir[1], cam.position.z + dir[2]); st.camPos = null; }
     else {
-      const home = st.zone === 'house';
+      const home = st.zone === 'house', hy = 1.5 - (sitS ? sitS.k * .25 : 0);
       const free = (x, y, z) => y > .3 && (home ? (y < 3.4 && x > HX + .3 && x < HX + 11.7 && z > -4.7 && z < 3.8) : (y < 40 && x > W.L + .25 && x < W.R - .25 && z > W.N + .25 && z < W.S - .25 && !inBoxH(tall, x, y, z, .2)));   // kamera tidak boleh masuk bangunan / tembok / keluar tembok keliling
-      let cx = px - dir[0] * .15, cyy = 1.5 - dir[1] * .15, cz = pz - dir[2] * .15;                // cadangan: tepat di belakang kepala bila semua jarak terhalang
-      for (let d = 3.6; d >= .3; d -= .1) { const ox = px - dir[0] * d + rgt[0] * .38, oy = 1.5 - dir[1] * d, oz = pz - dir[2] * d + rgt[2] * .38; if (free(ox, oy, oz)) { cx = ox; cyy = oy; cz = oz; break; } }
+      let cx = px - dir[0] * .15, cyy = hy - dir[1] * .15, cz = pz - dir[2] * .15;                // cadangan: tepat di belakang kepala bila semua jarak terhalang
+      for (let d = 3.6; d >= .3; d -= .1) { const ox = px - dir[0] * d + rgt[0] * .38, oy = hy - dir[1] * d, oz = pz - dir[2] * d + rgt[2] * .38; if (free(ox, oy, oz)) { cx = ox; cyy = oy; cz = oz; break; } }
       if (!st.camPos) st.camPos = { x: cx, y: cyy, z: cz }; else { const a = 1 - Math.exp(-dt * 12); st.camPos.x += (cx - st.camPos.x) * a; st.camPos.y += (cyy - st.camPos.y) * a; st.camPos.z += (cz - st.camPos.z) * a; }
-      cam.position.set(st.camPos.x, st.camPos.y, st.camPos.z); cam.lookAt(px + rgt[0] * .38, 1.5, pz + rgt[2] * .38);
+      cam.position.set(st.camPos.x, st.camPos.y, st.camPos.z); cam.lookAt(px + rgt[0] * .38, hy, pz + rgt[2] * .38);
     }
     c.renderer.clear(); c.renderer.render(scene, cam);
   }
