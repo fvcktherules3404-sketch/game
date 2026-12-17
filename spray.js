@@ -297,6 +297,7 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-note{margin:-4px 2px 6px;font-size:11px;opacity:.55}
 .gx{position:fixed;inset:0;z-index:55;pointer-events:none;font:13px/1.2 system-ui,-apple-system,sans-serif;color:#f4f4ee;-webkit-user-select:none;user-select:none}
 .gx *{box-sizing:border-box}
+.gx-top .gx-b{min-width:32px;padding:0 5px}.gx-top .gx-b.ok{padding:0 11px}.gx-top{overflow-x:auto;scrollbar-width:none}.gx-top::-webkit-scrollbar{display:none}
 .gx-top{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:4px;padding:6px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:18px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
 .gx-b{display:flex;align-items:center;justify-content:center;gap:6px;min-width:38px;height:40px;padding:0 8px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:600 12px system-ui;cursor:pointer}
 .gx-b:active{background:rgba(255,255,255,.2)}.gx-b[disabled]{opacity:.3}.gx-b.on{background:rgba(243,239,230,.18);box-shadow:inset 0 0 0 1.5px #f3efe6}
@@ -319,18 +320,21 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   if (document.body.classList) document.body.classList.add('gxon', 'spraying');
   const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
   top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
-  let shown = false, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0;
+  let shown = false, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0, syncUR = () => { };
   const say = t => { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; clearTimeout(msgT); if (t) msgT = setTimeout(() => { msg.style.display = 'none'; }, 3800); };
   const mk = (tag, cls, html, f) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (f) e.onclick = f; return e; };
   function drawTop() {
     top.textContent = '';
     const close = mk('button', 'gx-b' + (o.closeArmed ? ' warn' : ''), svg('x'), () => o.onClose && o.onClose()); close.title = o.closeArmed ? 'Buang & keluar' : 'Selesai';
     const hand = mk('button', 'gx-b' + (S.mode === 'hand' ? ' on' : ''), svg('hand'), () => { S.end(); S.mode = S.mode === 'hand' ? 'pen' : 'hand'; say(S.mode === 'hand' ? 'Mode tangan: geser jari untuk menoleh & naik-turun' : 'Mode gambar: geser jari untuk melukis'); drawTop(); }); hand.title = 'Tangan: geser kamera';
+    const undoB = mk('button', 'gx-b', svg('undo'), () => { if (!S.undo()) say('Tidak ada yang di-undo.'); build(); drawTop(); }); undoB.title = 'Undo'; undoB.disabled = !S.strokes.length;
+    const redoB = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); build(); drawTop(); }); redoB.title = 'Redo'; redoB.disabled = !S.redo.length;
+    syncUR = () => { undoB.disabled = !S.strokes.length; redoB.disabled = !S.redo.length; };
     const menu = mk('button', 'gx-b' + (open && open !== 'stab' ? ' on' : ''), svg('menu'), () => toggle('menu')); menu.title = 'Menu';
     const stb = mk('button', 'gx-b' + (open === 'stab' ? ' on' : ''), '<span>Stabilizer</span>', () => toggle('stab')); stb.title = 'Stabilizer';
     shown = S.dirty();
     const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'Simpan' : 'Selesai') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
-    top.append(close, menu, stb, hand, mk('span', 'gx-sp'), ok);
+    top.append(close, undoB, redoB, menu, stb, hand, mk('span', 'gx-sp'), ok);
     if (o.onChange) o.onChange();
   }
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
@@ -343,8 +347,6 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     if (open === 'stab') { panel.append(slider('Stabilizer', '', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v))); return; }
     if (open === 'menu') {
       const g = mk('div', 'gx-tools'), tile = (icon, name, f, off) => { const b = mk('button', 'gx-tile', icon + '<span>' + name + '</span>', f); b.disabled = !!off; g.append(b); };
-      tile(svg('undo', 26), 'Undo', () => { if (!S.undo()) say('Tidak ada yang di-undo.'); build(); drawTop(); }, !S.strokes.length);
-      tile(svg('redo', 26), 'Redo', () => { S.redoIt(); build(); drawTop(); }, !S.redo.length);
       tile(svg(S.tool, 26), 'Alat', () => toggle('tool'));
       tile('<span class="gx-sw" style="background:' + S.color + '"></span>', 'Warna', () => toggle('color'));
       const G = o.guide;
@@ -405,7 +407,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     cv.addEventListener('pointermove', e => { if (mode) upd(e); }); const end = () => { mode = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     return { draw };
   }
-  S.onStroke = () => { if (!shown) drawTop(); };   // Undo muncul seketika saat goresan pertama dimulai
+  S.onStroke = () => { if (!shown) drawTop(); else syncUR(); };   // Undo aktif seketika saat goresan dimulai; Redo mati karena goresan baru menghapus daftar redo
   drawTop(); document.body.appendChild(el);
   return { el, say, redraw: drawTop, closePanel: () => { if (open) { open = null; build(); drawTop(); } }, destroy: () => { S.onStroke = null; el.remove(); if (document.body.classList) document.body.classList.remove('spraying'); if (document.body.classList) document.body.classList.remove('gxon'); clearTimeout(msgT); }, contains: t => el.contains(t) };
 }

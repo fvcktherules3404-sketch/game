@@ -1,11 +1,18 @@
 // sticker.js - editor stiker (overlay): pilih gambar -> perkecil (hapus EXIF) -> geser/skala/putar di papan kaca -> TEMPEL.
 // openSticker({wall, setPaused, toast, onClose}); wall = createWall('sticker') (papan 1024 x 1536 satuan).
 export const BW = 1024, BH = 1536;
+export const STICKER_MAX = 0.5;                                  // luas satu stiker maksimal 50% luas papan (sama dengan Worker core.js)
+// Perkecil (rasio tetap) bila luasnya lebih dari 50% luas papan, supaya satu stiker tidak menutup semua stiker lain
+export function capSize(w, h, BW_ = BW, BH_ = BH) {
+  w = Math.min(w, BW_); h = Math.min(h, BH_); const cap = BW_ * BH_ * STICKER_MAX, a = w * h;
+  if (a > cap) { const k = Math.sqrt(cap / a) * .999; w *= k; h *= k; }
+  return { w, h };
+}
 export function fitSize(iw, ih, max = 512) { const k = Math.min(1, max / Math.max(iw, ih)); return { w: Math.max(1, Math.round(iw * k)), h: Math.max(1, Math.round(ih * k)) }; }
 // Kotak kiri-atas dari pusat + ukuran; harus berada di dalam papan (aturan Worker), rotasi dibatasi -180..180
 export function boxOf(s, BW_ = BW, BH_ = BH) {
-  const w = Math.min(s.w, BW_), h = Math.min(s.h, BH_);
-  return { x: Math.max(0, Math.min(BW_ - w, s.cx - w / 2)), y: Math.max(0, Math.min(BH_ - h, s.cy - h / 2)), w: Math.round(w), h: Math.round(h), rot: Math.round(((s.rot + 180) % 360 + 360) % 360 - 180) };
+  const c = capSize(s.w, s.h, BW_, BH_), w = Math.max(1, Math.floor(c.w)), h = Math.max(1, Math.floor(c.h));   // dibulatkan ke bawah: luas tak pernah melewati batas
+  return { x: Math.max(0, Math.min(BW_ - w, s.cx - w / 2)), y: Math.max(0, Math.min(BH_ - h, s.cy - h / 2)), w, h, rot: Math.round(((s.rot + 180) % 360 + 360) % 360 - 180) };
 }
 const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js)
 export function openSticker(o) {
@@ -32,17 +39,28 @@ export function openSticker(o) {
   v.addEventListener('pointerdown', e => { v.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.offsetX, e.offsetY]); if (P.size === 2 && S) { const [a, b] = [...P.values()]; g = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), w: S.w, h: S.h, rot: S.rot }; } });
   v.addEventListener('pointermove', e => {
     const o2 = P.get(e.pointerId); if (!o2 || !S) return; P.set(e.pointerId, [e.offsetX, e.offsetY]);
-    if (P.size === 2 && g) { const [a, b] = [...P.values()], k = Math.hypot(a[0] - b[0], a[1] - b[1]) / g.d; S.w = Math.max(16, Math.min(BW, g.w * k)); S.h = Math.max(16, Math.min(BH, g.h * k)); S.rot = g.rot + (Math.atan2(b[1] - a[1], b[0] - a[0]) - g.a) * 180 / Math.PI; return; }
+    if (P.size === 2 && g) { const [a, b] = [...P.values()], k = Math.hypot(a[0] - b[0], a[1] - b[1]) / g.d; S.w = Math.max(16, Math.min(BW, g.w * k)); S.h = Math.max(16, Math.min(BH, g.h * k)); clampS(); S.rot = g.rot + (Math.atan2(b[1] - a[1], b[0] - a[0]) - g.a) * 180 / Math.PI; return; }
     if (P.size === 1) { S.cx += (e.offsetX - o2[0]) / view.s; S.cy += (e.offsetY - o2[1]) / view.s; }
   });
   const up = e => { P.delete(e.pointerId); g = null; }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  let capMsg = 0;
+  function clampS() {                                                // batas 50% luas papan
+    const c = capSize(S.w, S.h); if (c.w < S.w - .01) { S.w = c.w; S.h = c.h; if (Date.now() - capMsg > 2500) { capMsg = Date.now(); say('Ukuran maksimal: 50% luas papan'); } }
+  }
   file.onchange = () => {
     const f = file.files && file.files[0]; if (!f) return; trk('stiker_pilih', ''); const url = URL.createObjectURL(f), im = new Image();
     im.onload = () => { const z = fitSize(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas'); c.width = z.w; c.height = z.h; c.getContext('2d').drawImage(im, 0, 0, z.w, z.h);   // gambar ulang = EXIF terhapus
       URL.revokeObjectURL(url); S = { img: c, cx: BW / 2, cy: BH / 2, w: z.w * .5, h: z.h * .5, rot: 0 }; say('Geser = pindah · dua jari = ukuran + putar'); ui(); };
     im.onerror = () => say('Gambar tidak bisa dibaca.'); im.src = url;
   };
-  async function enc() { for (const [t, q] of [['image/webp', .85], ['image/webp', .6], ['image/png']]) { const b = await new Promise(r => S.img.toBlob(r, t, q)); if (b && b.type === t && b.size <= 350000) return b; } throw new Error('Gambar terlalu besar'); }
+  // PNG (bukan WEBP) agar Worker bisa membaca transparansinya dan membuang stiker yang tertutup total; bila > 340 KB, resolusi diturunkan bertahap
+  async function enc() {
+    for (let i = 0, sc = 1; i < 8; i++, sc *= .8) {
+      let c = S.img; if (sc < 1) { c = document.createElement('canvas'); c.width = Math.max(1, Math.round(S.img.width * sc)); c.height = Math.max(1, Math.round(S.img.height * sc)); c.getContext('2d').drawImage(S.img, 0, 0, c.width, c.height); }
+      const b = await new Promise(r => c.toBlob(r, 'image/png')); if (b && b.size <= 340000) return b;
+    }
+    throw new Error('Gambar terlalu besar');
+  }
   async function paste() {
     if (!S) return say('Pilih gambar dulu.');
     try { say('Mengirim…'); const b = await enc(); const bx = boxOf(S), j = await wall.submit('sticker', bx, b); trk('stiker_tempel', j && j.status === 'pending' ? 'menunggu admin' : 'tertempel'); if (wall.addLocal && j && j.id) await wall.addLocal({ id: j.id, seq: j.seq, kind: 'sticker', x: bx.x, y: bx.y, w: bx.w, h: bx.h, rot: bx.rot }, b); if (wall.sync) await wall.sync(true); say(j && j.status === 'pending' ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔'); setTimeout(close, 900); }
@@ -53,7 +71,7 @@ export function openSticker(o) {
     const add = (h, f, cls = '') => { const b = document.createElement('button'); b.className = 'gx-b ' + cls; b.innerHTML = h; b.onclick = f; bar.append(b); return b; };
     add(ic('<path d="M6 6l12 12M18 6L6 18"/>'), close);
     add(ic('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/>') + '<span>Gambar</span>', () => file.click());
-    if (S) { add(ic('<path d="M12 5v14M5 12h14"/>'), () => { S.w *= 1.15; S.h *= 1.15; }); add(ic('<path d="M5 12h14"/>'), () => { S.w /= 1.15; S.h /= 1.15; });
+    if (S) { add(ic('<path d="M12 5v14M5 12h14"/>'), () => { S.w *= 1.15; S.h *= 1.15; clampS(); }); add(ic('<path d="M5 12h14"/>'), () => { S.w /= 1.15; S.h /= 1.15; });
       add(ic('<path d="M4 12a8 8 0 108-8M4 4v5h5"/>'), () => S.rot -= 15); add(ic('<path d="M20 12a8 8 0 11-8-8M20 4v5h-5"/>'), () => S.rot += 15); }
     bar.append(Object.assign(document.createElement('span'), { className: 'gx-sp' }));
     if (S) add(ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>') + '<span>TEMPEL</span>', paste, 'ok');

@@ -1,5 +1,5 @@
 // mp.js - multiplayer: karakter pemain lain + goresan grafiti live.
-import { drawStroke } from './spray.js?v=33';
+import { drawStroke } from './spray.js?v=34';
 const URL_WS = 'wss://multiplayer.bolasepak.workers.dev/ws';
 
 export function createMP(o) {
@@ -11,7 +11,7 @@ export function createMP(o) {
   function repaint(id) {
     const sf = surf(id); if (!sf || !sf.wall) return;
     const list = [...remote.values()].filter(r => r.w === id);
-    sf.wall.live = list.length ? g => list.forEach(r => drawStroke(g, r.st, 0)) : null;
+    sf.wall.live = list.length ? g => list.forEach(r => { try { drawStroke(g, r.st, 0); } catch (e) { } }) : null;
     sf.wall.touch();
   }
   function drop(key) { const r = remote.get(key); if (r) { remote.delete(key); repaint(r.w); } }
@@ -64,7 +64,7 @@ export function createMP(o) {
     for (const s of list) {
       let q = sent.get(s.seed); if (!q) { q = { n: 0 }; sent.set(s.seed, q); }
       if (q.n >= s.pts.length) continue;
-      const pts = s.pts.slice(q.n, q.n + 40).map(p => p.map((v, i) => i < 2 ? Math.round(v) : +(+v).toFixed(2)));
+      const pts = s.pts.slice(q.n, q.n + 150).map(p => p.map((v, i) => i < 2 ? Math.round(v) : +(+v).toFixed(2)));
       q.n += pts.length;
       send({ t: 's', k: s.seed, w: sp.sf.id, st: { tool: s.tool, noz: s.noz, v: s.v, color: s.color, a: s.a, size: s.size, seed: s.seed }, pts });
       break;                                                   // satu pesan per putaran agar hemat jatah

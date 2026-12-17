@@ -33,6 +33,7 @@ export function createWall(id, api = WALL_API) {
     w.rev = j.rev; w.W = j.W; w.H = j.H;
     const list = (j.pieces || []).map(a => ({ seq: a[0], id: a[1], kind: a[2], x: a[3], y: a[4], w: a[5], h: a[6], rot: a[7], t: a[8] })), have = new Set(list.map(p => p.id));
     for (const [pid, lp] of w.local) { if (have.has(pid)) w.local.delete(pid); else if (Date.now() - lp.at > 45000) w.local.delete(pid); else list.push(lp.p); }   // lapisan milik sendiri yang belum ada di manifest (cache) tetap tampil
+    for (const k of [...w.imgs.keys()]) if (!have.has(k) && !w.local.has(k)) w.imgs.delete(k);   // lapisan yang sudah dibuang server (tertutup total / dihapus admin): lepas dari memori
     w.pieces = list; w.pieces.forEach(load); emit(); return true;
   };
   // tambahkan lapisan yang BARU dikirim sendiri langsung ke tampilan (tanpa menunggu server), memakai gambar lokal
