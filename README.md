@@ -115,3 +115,9 @@ Dilakukan (Chromium headless, viewport 390×780 sentuh, **Firebase & GAS di-mock
 ## Mode tertanam di kota (?embed=1)
 Dipanggil dari kota FucktheRules (`city.fucktherules.my.id`) lewat iframe. Dengan `?embed=1` game melewati layar intro dan langsung masuk toko. Tanpa parameter, game berjalan seperti biasa.
 - **Keluar toko = kembali ke kota:** pintu (E) dan menu ☰ → *KEMBALI KE KOTA*. Mode tertanam menutup lapisan toko di kota (postMessage `{ftr:'exit'}`); mode berdiri sendiri membuka `city.fucktherules.my.id`. Menu tetap punya tautan *TOKO UTAMA ↗* (tab baru).
+
+## Musik & chat (19 Des 2026)
+- Tombol musik (ikon gelembung chat + not musik) membuka panel **musik & chat**: video musik admin, tombol mute bulat + volume dalam satu baris, lalu **chat** bersama pemain City.
+- `chat.js` = berkas yang SAMA PERSIS dengan `city-chat.js` di repo city. Server: Cloudflare Worker `fvck-chat` (kode + cara deploy: repo city, folder `chat-worker/`).
+  Alamat di `CHAT_API` (baris atas chat.js), bawaan `https://fvck-chat.bolasepak.workers.dev`. Sebelum Worker di-deploy, panel menulis "chat segera hadir".
+- Titik merah di ikon = jumlah pesan belum dibaca; garis merah = suara mati. Mengetik di chat tidak menggerakkan karakter.

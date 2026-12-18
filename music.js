@@ -20,7 +20,7 @@ export function createMusic({ $, isMuted, setMuted }) {
   const seekSync = () => { try { const t = target(); if (t > 0) player.seekTo(t, true); } catch (e) { } };
   setInterval(() => { try { if (!ready || !player || player.getPlayerState() !== 1) return; const t = target(); if (t > 0 && Math.abs(player.getCurrentTime() - t) > 2.5) player.seekTo(t, true); } catch (e) { } }, 15000);   // koreksi melenceng
   function sync() {
-    muteBtn.textContent = isMuted() ? '🔇  Suara mati — ketuk untuk menyalakan' : '🔊  Suara nyala — ketuk untuk mematikan';
+    muteBtn.textContent = isMuted() ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', isMuted() ? 'Nyalakan suara' : 'Matikan suara');
     if (!doc || !doc.videoId) return say('Belum ada musik yang dipilih admin.');
     if (err) return say(err);
     if (!unlocked) return say('Musik mulai setelah kamu menekan PLAY.');

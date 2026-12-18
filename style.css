@@ -51,7 +51,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .hb{flex-shrink:0}
 @media(max-width:430px){.hud-top{gap:4px;padding:8px 10px 8px 6px}.hb{padding:6px 9px;font-size:11px}#bCart{min-width:40px}}
 /* popup suara + pemutar musik (tetap terlihat, tidak disembunyikan; hanya digeser keluar layar saat ditutup) */
-#snd{position:absolute;top:56px;right:8px;width:min(300px,calc(100vw - 16px));background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:18px;box-shadow:0 4px 0 var(--ink);padding:10px;z-index:20;pointer-events:auto}
+#snd{position:absolute;top:56px;right:8px;width:min(340px,calc(100vw - 16px));max-height:calc(100dvh - 72px);overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:18px;box-shadow:0 4px 0 var(--ink);padding:10px;z-index:20;pointer-events:auto}
 #snd.off{transform:translateX(120vw);pointer-events:none}
 .snd-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:14px}
 .snd-head button{min-height:32px;min-width:32px;padding:0}
@@ -267,3 +267,11 @@ body.infield #bAct{display:block!important}
 body.inpen #touch{display:none}
 
 body.incam #fieldDock, body.inpen #fieldDock, body.tryon #fieldDock { display: none !important; }   /* tombol pinalti/grafiti tidak tampil saat mode foto / pinalti / coba kaos */
+
+/* musik & chat: mute + volume satu baris, chat di bawah (chat.js); ikon tombol = gelembung chat + not musik */
+.snd-row{display:flex;align-items:center;gap:10px;margin-top:2px}
+#sndMute{width:42px;min-width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;font-size:18px}
+.snd-row input{flex:1;accent-color:var(--ink)}
+#sndInfo{margin:6px 0;font-size:11px;color:var(--ink2)}
+#bMute svg{display:block}#bMute.muted::after{content:'';position:absolute;left:8px;right:8px;top:50%;height:2px;background:#e5252a;transform:rotate(-35deg);border-radius:2px}
+#bMute{position:relative}

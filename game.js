@@ -9,7 +9,8 @@ import { createExt } from './outdoor.js?v=43';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=2';
-import { createMusic } from './music.js?v=2';
+import { createMusic } from './music.js?v=3';
+import { createChat } from './chat.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
 let paused = true, started = false, muted = localStorage.getItem('fvckgame.mute') === '1', t = 0;
@@ -22,7 +23,7 @@ function beep(type) {
   const seq = { step: [[90, .03, 'square', .02]], add: [[520, .08], [780, .1]], ding: [[880, .12], [1320, .25]], door: [[160, .12, 'sawtooth'], [110, .2, 'sawtooth']], kick: [[200, .06, 'square'], [140, .08, 'square']] }[type] || [];
   let at = ac.currentTime; seq.forEach(([f, d, w = 'sine', v = .06]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = w; o.frequency.value = f; g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.0001, at + d); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + d); at += d * .9; });
 }
-const setMute = m => { muted = m; localStorage.setItem('fvckgame.mute', m ? '1' : '0'); $('#bMute').textContent = m ? '🔇' : '🔊'; music && music.apply(); };
+const setMute = m => { muted = m; localStorage.setItem('fvckgame.mute', m ? '1' : '0'); $('#bMute').classList.toggle('muted', m); music && music.apply(); };
 let music = null;                                    // musik YouTube (music.js), dibuat setelah setMute siap
 
 const setCartN = n => { const e = $('#cartN'); e.textContent = n > 99 ? '99+' : n; e.hidden = !n; $('#bCart').setAttribute('aria-label', 'Tas belanja, ' + (n || 0) + ' barang'); };
@@ -814,6 +815,9 @@ document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCit
 document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); if (e.target.id === 'mOut') { e.target.disabled = true; const ok = await logout(); toast(ok ? 'Kamu sudah logout' : 'Logout gagal, coba lagi'); $('#bMenu').onclick(); } });
 $('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { trk('kasir', cartCount() ? 'checkout' : 'jalan ke kasir'); cartCount() ? openCheckout() : cashier(); };
 music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
+// chat bersama Game Store + City (Worker Cloudflare fvck-chat); panel musik & chat = tombol #bMute
+{ let chat = null; try { chat = createChat({ el: $('#chatBox'), src: 'game', badge: $('#bMute') }); } catch (e) { console.warn('chat', e); }
+  const pop = $('#snd'); if (pop && chat) new MutationObserver(() => chat.open(!pop.classList.contains('off'))).observe(pop, { attributes: true, attributeFilter: ['class'] }); }
 
 bindPay({ onSnap: a => { rPause = a; } });                  // popup Midtrans terbuka: berhenti menggambar 3D (hemat baterai/GPU, popup lebih mulus)
 bindUI({
