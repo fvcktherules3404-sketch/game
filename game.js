@@ -304,7 +304,17 @@ function animHuman(h, w, moving) {
 
 /* ---------- KARAKTER GLB (assets/player.glb): rangka tulang + klip "Walk" & "Idle"; kaos bisa diganti lewat tryon.js ---------- */
 /* Syarat tryon.js: PM.g.children[0] = jangkar kaos yang bahan-nya SAMA dengan bahan kaos (warna kaos = material.color), anak-anaknya (cetakan desain) ikut tulang dada. */
-const PLAYER_GLB = { url: 'assets/player.glb', v: 1, timeout: 15000 };
+const PLAYER_GLB = { url: 'assets/player.glb', v: 2, timeout: 15000 };
+/* v2: player.glb dioptimasi (4,6 MB -> 0,96 MB): segitiga 66 rb -> 39 rb, verteks terkuantisasi + kompresi meshopt, tekstur WebP
+   (normal & roughness 512 px). Satu loader + dekoder meshopt dipakai bersama pemain & pemain lain (multiplayer). */
+let glbLoader = null;
+const loadGLB = async () => {
+  if (!glbLoader) glbLoader = (async () => {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'), import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/meshopt_decoder.module.js')]);
+    const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l;
+  })();
+  return (await glbLoader).loadAsync(PLAYER_GLB.url + '?v=' + PLAYER_GLB.v);
+};
 function wrapGLB(gltf) {
   const root = gltf.scene, g = new THREE.Group(), tee = root.getObjectByName('Tee'), chest = root.getObjectByName('Chest');
   if (!tee || !chest) throw new Error('player.glb: simpul "Tee"/"Chest" tidak ada');
@@ -325,8 +335,7 @@ async function loadPlayerGLB() {
   const old = PM, show = () => { if (old && old.g) old.g.children.forEach(c => { c.visible = true; }); };
   const t = setTimeout(show, PLAYER_GLB.timeout);                                // kalau lambat/gagal: tampilkan tubuh balok bawaan
   try {
-    const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
-    const H = wrapGLB(await new GLTFLoader().loadAsync(PLAYER_GLB.url + '?v=' + PLAYER_GLB.v)); clearTimeout(t);
+    const H = wrapGLB(await loadGLB()); clearTimeout(t);
     if (PM !== old) return;                                                      // sudah diganti pihak lain
     H.g.position.copy(old.g.position); H.g.rotation.y = old.g.rotation.y; H.g.visible = old.g.visible;
     const par = old.g.parent || scene; par.remove(old.g); par.add(H.g); PM = H;
@@ -760,7 +769,7 @@ function initExt() {
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 let mp = null, mpT = 0;
-const peerModel = async () => { const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'); return wrapGLB(await new GLTFLoader().loadAsync(PLAYER_GLB.url + '?v=' + PLAYER_GLB.v)); };
+const peerModel = async () => wrapGLB(await loadGLB());
 function mpTick(ts) {
   if (!started) return;
   if (!mp) mp = createMP({ getExt: () => ext, anim: animHuman, loadModel: peerModel, makeBlock: () => makeHuman({ top: 0xe8e8e8, pants: 0x5d7fa6, shoes: 0x2f3fb5, mask: true }),
