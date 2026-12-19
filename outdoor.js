@@ -198,7 +198,7 @@ export function createExt(c) {
     box(x1 - x0, .08, z1 - z0, 0x8a5a34, cx, .76, (z0 + z1) / 2); for (let i = 0; i < 4; i++) { const z = z0 + .3 + i * (z1 - z0 - .6) / 3; box(.08, .72, .08, 0x2b2b2b, x0 + .1, .36, z); box(.08, .72, .08, 0x2b2b2b, x1 - .1, .36, z); }
     solidBox(x0, z0, x1, z1); for (let i = 0; i < 4; i++) stool(x1 + .35, z0 + .6 + i * (z1 - z0 - 1.2) / 3); }
   // ---------- LAPANGAN: gawang 2 sisi, kiper robot di gawang selatan (penalti), gerbang masuk di sisi utara ----------
-  const goal = (mouthZ, backZ) => { const h = 2, dd = Math.abs(backZ - mouthZ), mz = (mouthZ + backZ) / 2, ghost = o => { o.material.transparent = true; o.material.opacity = .22; };
+  const goal = (mouthZ, backZ) => { const h = 2, dd = Math.abs(backZ - mouthZ), mz = (mouthZ + backZ) / 2, ghost = o => { o.material.transparent = true; o.material.opacity = .22; o.material.depthWrite = false; o.renderOrder = 6; };   // jaring: tidak menulis kedalaman & digambar SETELAH lapisan grafiti (renderOrder 3-4), supaya grafiti di belakang jaring tetap terlihat
     [-1, 1].forEach(s => { box(.1, h, .1, 0xffffff, F.cx + s * F.half, h / 2, mouthZ); box(.08, h, .08, 0xdddddd, F.cx + s * F.half, h / 2, backZ); box(.06, .06, dd, 0xdddddd, F.cx + s * F.half, h, mz); ghost(box(.04, h, dd, 0xdddddd, F.cx + s * F.half, h / 2, mz)); });
     box(F.half * 2 + .1, .1, .1, 0xffffff, F.cx, h, mouthZ); ghost(box(F.half * 2, h, .04, 0xdddddd, F.cx, h / 2, backZ)); ghost(box(F.half * 2, .04, dd, 0xdddddd, F.cx, h, mz)); };
   goal(F.mouthS, F.backS); goal(F.mouthN, F.backN);
