@@ -212,27 +212,29 @@ export function hitSurf(sf, pos, dir) {
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 /* v77: efek suara alat (Web Audio, tanpa file): pilox = desis semprot, kuas = sapuan cat, pena = gores bolpen, penghapus = cit-cit gosok */
 const SFX = (() => {
-  let pc = 0, pn = 2 + Math.floor(Math.random() * 4), shT = 0, ac = null, nb = null, cur = null, lx = null, ly = null, lt = 0, acc = 0, on = true;
+  let OUT = null, pc = 0, pn = 2 + Math.floor(Math.random() * 4), shT = 0, ac = null, nb = null, cur = null, lx = null, ly = null, lt = 0, acc = 0, on = true;
   try { on = localStorage.getItem('fvck.sfx') !== '0'; } catch (e) { }
-  const ctx = () => { if (ac) return ac; const A = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!A) return null; ac = new A();
+  const ctx = () => { if (ac) return ac; const A = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!A) return null; ac = new A(); { const cp = ac.createDynamicsCompressor(); cp.threshold.value = -14; cp.knee.value = 8; cp.ratio.value = 6; cp.attack.value = .003; cp.release.value = .15; OUT = ac.createGain(); OUT.gain.value = 1.4; OUT.connect(cp); cp.connect(OUT); }   // v79: lebih keras (HP), tanpa pecah
     nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return ac; };
+  const unlock = () => { if (!on) return; try { if (!ctx()) return; if (ac.state !== 'running') ac.resume().catch(() => { }); const b = ac.createBufferSource(); b.buffer = ac.createBuffer(1, 1, 22050); b.connect(OUT || ac.destination); b.start(0); } catch (e) { } };
+  if (typeof window !== 'undefined' && window.addEventListener) ['touchend', 'pointerup', 'click', 'keydown'].forEach(n => window.addEventListener(n, () => { if (!ac || ac.state !== 'running') unlock(); }, { capture: true, passive: true }));   // v79: HP: audio baru boleh jalan setelah sentuhan selesai (pointerdown sentuh bukan izin)
   const noise = () => { const s = ac.createBufferSource(); s.buffer = nb; s.loop = true; s.loopStart = Math.random(); return s; };
   const filt = (type, f, q) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
   function rattle() {                                   // v78: kocok kaleng: kelereng di dalam kaleng beradu (klotak-klotak), 2-3 ayunan
     if (!on || !ac) return; const t0 = ac.currentTime + .02, sw = 2 + Math.floor(Math.random() * 2);
     for (let k = 0; k < sw * 2; k++) { const base = t0 + k * (.13 + Math.random() * .03), hits = 1 + (Math.random() < .55 ? 1 : 0);
       for (let j = 0; j < hits; j++) { const t = base + j * (.018 + Math.random() * .02), f = 2300 + Math.random() * 1600, n = noise(), bp = filt('bandpass', f, 9), g = ac.createGain(), o = ac.createOscillator(), og = ac.createGain();
-        n.connect(bp); bp.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .002); g.gain.exponentialRampToValueAtTime(.001, t + .05); n.start(t); n.stop(t + .07);
-        o.type = 'sine'; o.frequency.value = f * (1.3 + Math.random() * .3); o.connect(og); og.connect(ac.destination); og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(.06, t + .002); og.gain.exponentialRampToValueAtTime(.001, t + .08); o.start(t); o.stop(t + .1); } } }
+        n.connect(bp); bp.connect(g); g.connect(OUT); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.3, t + .002); g.gain.exponentialRampToValueAtTime(.001, t + .05); n.start(t); n.stop(t + .07);
+        o.type = 'sine'; o.frequency.value = f * (1.3 + Math.random() * .3); o.connect(og); og.connect(OUT); og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(.16, t + .002); og.gain.exponentialRampToValueAtTime(.001, t + .08); o.start(t); o.stop(t + .1); } } }
   function stop() { if (!cur) return; const c = cur; cur = null;
     if (c.tool === 'pilox' && ++pc >= pn) { pc = 0; pn = 2 + Math.floor(Math.random() * 4); clearTimeout(shT); shT = setTimeout(() => { if (!cur) rattle(); }, 260 + Math.random() * 200); }   /* tiap 2-5 semprotan acak, saat jeda */
     const t = ac.currentTime; try { c.g.gain.cancelScheduledValues(t); c.g.gain.setTargetAtTime(0, t, .04); c.srcs.forEach(s => s.stop(t + .3)); } catch (e) { } }
   function start(tool) {
     stop(); clearTimeout(shT); if (!on || !ctx()) return; if (ac.state === 'suspended') ac.resume().catch(() => { });
-    const t = ac.currentTime, g = ac.createGain(); g.gain.value = 0; g.connect(ac.destination); const srcs = [];
+    const t = ac.currentTime, g = ac.createGain(); g.gain.value = 0; g.connect(OUT); const srcs = [];
     if (tool === 'pilox') { const n = noise(), hp = filt('highpass', 1800, .7), bp = filt('bandpass', 6500, .6); n.connect(hp); hp.connect(bp); bp.connect(g); n.start(); srcs.push(n);
       const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 7 + Math.random() * 3; lg.gain.value = 600; lfo.connect(lg); lg.connect(bp.frequency); lfo.start(); srcs.push(lfo);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .03); g.gain.setTargetAtTime(.2, t + .03, .15); }
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.75, t + .03); g.gain.setTargetAtTime(.5, t + .03, .15); }
     else if (tool === 'kuas') { const n = noise(), lp = filt('lowpass', 1100, .8), bp = filt('bandpass', 700, .5); n.connect(lp); lp.connect(bp); bp.connect(g); n.start(); srcs.push(n); }
     else if (tool === 'pena') { const n = noise(), bp = filt('bandpass', 3800, 2.5), hp = filt('highpass', 1500, .7); n.connect(bp); bp.connect(hp); hp.connect(g); n.start(); srcs.push(n); }
     else if (tool === 'hapus') { const n = noise(), lp = filt('bandpass', 900, .9); n.connect(lp); lp.connect(g); n.start(); srcs.push(n); }
@@ -240,16 +242,16 @@ const SFX = (() => {
   }
   function squeak() { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), f = 1700 + Math.random() * 900; o.type = 'triangle';
     o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (1.12 + Math.random() * .12), t + .06); o.frequency.linearRampToValueAtTime(f * .95, t + .1);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .13); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.3, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g); g.connect(OUT); o.start(t); o.stop(t + .13); }
   function move(sx, sy) {
     if (!cur || sx == null) return; const now = performance.now(), dt = Math.max(8, now - lt) / 1000; lt = now;
     const d = lx == null ? 0 : Math.hypot(sx - lx, sy - ly); lx = sx; ly = sy; const v = Math.min(1, d / dt / 1400), t = ac.currentTime;
-    if (cur.tool === 'pilox') { cur.g.gain.setTargetAtTime(.2 + v * .08, t, .08); return; }
-    const k = cur.tool === 'kuas' ? .3 : cur.tool === 'pena' ? .16 * (.6 + Math.random() * .7) : .07;
+    if (cur.tool === 'pilox') { cur.g.gain.setTargetAtTime(.5 + v * .2, t, .08); return; }
+    const k = cur.tool === 'kuas' ? 1.1 : cur.tool === 'pena' ? .8 * (.6 + Math.random() * .7) : .45;
     cur.g.gain.setTargetAtTime(v > .02 ? k * (.35 + v * .9) : 0, t, cur.tool === 'pena' ? .02 : .05);
     if (cur.tool === 'hapus') { acc += d; if (acc > 46 && v > .05) { acc = 0; squeak(); } }
   }
-  return { start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
+  return { get state() { return ac ? ac.state : 'none'; }, start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
 })();
 export { SFX };
 export function strokeBox(strokes, W, H) {
