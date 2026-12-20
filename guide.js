@@ -53,7 +53,7 @@ export function createGuide(o) {
     drop(); ar = cv.height / cv.width; w = Math.min(1.5, 1.6 / ar);
     const c = o.centre(); sf = c.sf; s = c.s; y = c.y;
     mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tx, transparent: true, opacity: alpha, depthWrite: false }));
-    mesh.renderOrder = 15; o.group.add(mesh); place();
+    mesh.renderOrder = -1; o.group.add(mesh); place();   // v73: panduan digambar DULUAN (tanpa tulis kedalaman) -> cat menimpa panduan, tetap pekat (dulu 15 = panduan di atas cat, cat tampak pudar)
     edit = false; setEdit(true);
   }
   file.onchange = () => {

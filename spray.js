@@ -239,7 +239,7 @@ export function createSpray(o) {
   S.save = () => { try { localStorage.setItem('fvck.gx3', JSON.stringify({ ver: 6, wmode: S.wmode, cmode: S.cmode, tool: S.tool, noz: S.noz, variant: S.variant, color: S.color, alpha: S.alpha, stab: S.stab, speed: S.speed, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
   S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[sk()]; S.save(); };
   S.setNoz = n => { if (!NOZ[n]) return; S.noz = n; S.tool = 'pilox'; S.size = S.sizes[sk()]; S.save(); };
-  S.retarget = sf => { o.wall = sf.wall; o.W = W = sf.W; o.H = H = sf.H; o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); }); };
+  S.retarget = sf => { SN = []; o.wall = sf.wall; o.W = W = sf.W; o.H = H = sf.H; o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); }); };
   S.setVariant = v => { if (VARS[S.tool] && VARS[S.tool][v]) { S.variant[S.tool] = v; S.save(); } };
   let tm = 0;                                             // penghapus: segarkan lukisan lama di tembok (dibatasi ~12x/dtk)
   const refresh = () => { if (!tm && o.wall.touch) tm = setTimeout(() => { tm = 0; o.wall.touch(); }, 80); };
@@ -273,7 +273,7 @@ export function createSpray(o) {
   S.begin = (px, py, dist) => {
     S.end(); const seed = Math.random() * 4e9 | 0;
     S.dk = S.dk0 = S.wmode === 'jarak' ? distK(dist) : 1; S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, S.tool === 'pilox' ? +distA(S.dk).toFixed(3) : 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
-    S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
+    snapPush(S.cur); S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
     o.sink.begin(S.cur); o.sink.seg(S.cur, 0);
     if (S.onStroke) S.onStroke();                                          // tombol Undo langsung aktif begitu mulai menyemprot
     S.a = null; S.drips = null; S.sp = null; S.runs = []; S.gap = 0;
@@ -347,10 +347,14 @@ export function createSpray(o) {
     S.v = S.v * .6 + Math.hypot(q[0] - prev[0], q[1] - prev[1]) / dt * 1000 * .4; S.vs = Math.max(0, Math.min(1, (S.v - 80) / 1020)); S.t = now;
   };
   S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); if (S.cur && o.sink.done) o.sink.done(S.cur); S.cur = null; };   // v71: padatkan cat goresan ini    // ujung goresan menyusul ke posisi jari
-  const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => { o.sink.full(s); o.sink.done && o.sink.done(s); }); refresh(); };
-  S.undo = () => { S.end(); const s = S.strokes.pop(); if (s) { S.redo.push(s); rebuild(); } return !!s; };
-  S.redoIt = () => { const s = S.redo.pop(); if (s) { S.strokes.push(s); rebuild(); } return !!s; };
-  S.discard = () => { S.end(); S.strokes = []; S.redo = []; o.sink.reset(); refresh(); };
+  const rebuild = () => { SN = []; o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); if (o.sink.doneAll) o.sink.doneAll(); refresh(); };   // v73: undo/redo: padatkan sekali di akhir (dulu per goresan = baca piksel GPU berulang = lag)
+  /* v73: UNDO INSTAN. Sebelum tiap goresan, salinan lapisan draf disimpan (3 goresan terakhir). Undo goresan itu = kembalikan salinan,
+     tanpa menggambar ulang semua goresan (dulu ~0,3-0,5 dtk dengan banyak goresan = lag). Lebih jauh dari itu: gambar ulang seperti dulu. */
+  let SN = [];
+  function snapPush(s) { if (!o.sink.snap) return; const h = o.sink.snap(); if (!h) { SN = []; return; } SN.push({ s, h }); if (SN.length > 3) SN.shift(); }
+  S.undo = () => { S.end(); const s = S.strokes.pop(); if (s) { S.redo.push(s); const e = SN.length && SN[SN.length - 1].s === s ? SN.pop() : null; if (e && o.sink.restore) { o.sink.restore(e.h); refresh(); } else { SN = []; rebuild(); } } return !!s; };
+  S.redoIt = () => { const s = S.redo.pop(); if (s) { snapPush(s); S.strokes.push(s); o.sink.full(s); if (o.sink.done) o.sink.done(s); refresh(); } return !!s; };   // v73: redo = gambar 1 goresan saja
+  S.discard = () => { S.end(); S.strokes = []; S.redo = []; SN = []; o.sink.reset(); refresh(); };
   S.dirty = () => S.strokes.length > 0;
   S.paste = async () => {                               // kirim ke server (maks 3 potong lebar); lukisan langsung tampil lokal, lalu draf dikosongkan
     S.end(); const mask = S.strokes.filter(s => s.tool === 'hapus').map(s => ({ ...s, mask: true })), jobs = [];
@@ -361,7 +365,7 @@ export function createSpray(o) {
       for (const [kind, p, list] of jobs) { const blob = await toBlob(list, p), j = await o.wall.submit(kind, p, blob); if (j && j.status === 'pending') pending = true; else if (j && j.id) { mine.push(j.id); if (o.wall.addLocal) await o.wall.addLocal({ id: j.id, seq: j.seq, kind, x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blob); } }
       if (o.wall.sync) await o.wall.sync(true);
       const t0 = Date.now(); while (Date.now() - t0 < 2500 && mine.some(id => !(o.wall.imgs && o.wall.imgs.get(id)))) await new Promise(r => setTimeout(r, 100));   // tunggu gambar baru termuat agar tak berkedip
-      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; o.sink.reset(); refresh(); trk('grafiti_tempel', pending ? 'menunggu admin' : 'tertempel'); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
+      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; SN = []; o.sink.reset(); refresh(); trk('grafiti_tempel', pending ? 'menunggu admin' : 'tertempel'); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
     } catch (e) { return e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : ''); } finally { S.busy = false; }
   };
   return S;

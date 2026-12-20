@@ -10,8 +10,8 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=50';
-import { createGuide } from './guide.js?v=3';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=51';
+import { createGuide } from './guide.js?v=4';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -257,9 +257,12 @@ export function createExt(c) {
     ext.cross(() => {
       if (sp) return; const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), dx = pl.x - sf.ox, dz = pl.z - sf.oz;
       const s = clamp(dx * sf.ux + dz * sf.uz, .6, sf.len - .6), d = clamp(dx * sf.nx + dz * sf.nz, 1.3, 3), k = D_DRAFT / PPM; let draft = surfTiles(sf, 1);
-      const snaps = [], tileDraw = (t, fn) => { const g = t.ctx; g.save(); g.setTransform(k, 0, 0, k, -t.wx0 * k, 0); fn(g); g.restore(); t.dirty = true; };
+      const snaps = [], tileDraw = (t, fn) => { const g = t.ctx; g.save(); g.setTransform(k, 0, 0, k, -t.wx0 * k, 0); fn(g); g.restore(); t.dirty = true; t.inked = true; };
       const sink = {
-        reset() { draft.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); t.dirty = true; }); },
+        reset() { draft.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); t.dirty = true; t.inked = false; }); },
+        doneAll() { draft.forEach(t => { if (t.inked) solidify(t.ctx); }); },
+        snap() { return draft.map(t => { if (!t.inked) return null; const cv2 = mkCv(t.cw, t.ch); cv2.getContext('2d').drawImage(t.cv, 0, 0); return cv2; }); },   // v73: undo instan
+        restore(h) { draft.forEach((t, i) => { const g = t.ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); if (h[i]) g.drawImage(h[i], 0, 0); t.inked = !!h[i]; t.dirty = true; }); },
         begin(stk) { if (TOOLS[stk.tool].kind !== 'spray') draft.forEach((t, i) => { const b = snaps[i] && snaps[i].width === t.cw ? snaps[i] : (snaps[i] = mkCv(t.cw, t.ch)), g = b.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); g.drawImage(t.cv, 0, 0); }); },   // salinan draf sebelum goresan (alat jalur digambar ulang utuh tiap gerak = opasitas rata)
         seg(stk, from) {
           const spray = TOOLS[stk.tool].kind === 'spray', m = stk.size * 3 + 4; let a = 1e9, b = -1e9; const lo = spray ? from : 0; for (let i = lo; i < stk.pts.length; i++) { const x = stk.pts[i][0]; if (x < a) a = x; if (x > b) b = x; }
