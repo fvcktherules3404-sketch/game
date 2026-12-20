@@ -249,6 +249,10 @@ export function createSpray(o) {
   o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); });
   S.setSize = v => { const T = range(); S.size = Math.max(T.min, Math.min(T.max, Math.round(v * 10) / 10)); S.sizes[sk()] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
+  // v76: pengaturan jarak (TIDAK disimpan: buka/refresh halaman = kembali default). Sensitivitas: makin kecil = jauh tetap tebal, baru tipis bila jauh sekali. Kunci = semprot selalu seperti di jarak itu.
+  S.dmode = 'def'; S.dsens = .5; S.dlock = false; S.dlockT = 1.5; S.lastT = null;
+  S.effT = t => { if (t == null) return t; if (S.dlock) return S.dlockT; if (S.dmode === 'sens' && t > 1.5) return 1.5 + (t - 1.5) * S.dsens; return t; };
+  S.dK = t => distK(S.effT(t));
   S.setWmode = k => { if (WMODES[k]) { S.wmode = k; S.dk = S.dk0 = 1; S.save(); } };
   S.setCmode = async k => { if (!CMODES[k]) return false; if (S.onCmode && !(await S.onCmode(k))) return false; S.cmode = k; return true; };   // hanya di dalam grafiti; mode luar tidak berubah
   S.setStab = v => { S.stab = Math.max(0, Math.min(10, Math.round(v))); S.save(); };
@@ -275,7 +279,7 @@ export function createSpray(o) {
   };
   S.begin = (px, py, dist) => {
     S.end(); const seed = Math.random() * 4e9 | 0;
-    S.dk = S.dk0 = S.wmode === 'jarak' ? distK(dist) : 1; S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, S.tool === 'pilox' ? +distA(S.dk).toFixed(3) : 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
+    if (dist != null) S.lastT = dist; S.dk = S.dk0 = S.wmode === 'jarak' ? S.dK(dist) : 1; S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, S.tool === 'pilox' ? +distA(S.dk).toFixed(3) : 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
     snapPush(S.cur); S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
     o.sink.begin(S.cur); o.sink.seg(S.cur, 0);
     if (S.onStroke) S.onStroke();                                          // tombol Undo langsung aktif begitu mulai menyemprot
@@ -338,7 +342,7 @@ export function createSpray(o) {
   };
   const loop = () => { if (!S.cur) { S.raf = 0; return; } chase(); S.raf = requestAnimationFrame(loop); };
   S.move = (px, py, sx, sy, dist) => {
-    if (S.wmode !== 'jarak') S.dk = 1; else if (dist != null) S.dk += (distK(dist) - S.dk) * .35;     // v62: lebar semprot mengikuti jarak ke tembok (dihaluskan)                        // sx, sy = posisi jari di LAYAR (opsional): kecepatan tidak tergantung zoom / jarak ke tembok
+    if (S.wmode !== 'jarak') S.dk = 1; else if (dist != null) { S.lastT = dist; S.dk += (S.dK(dist) - S.dk) * .35; }     // v62: lebar semprot mengikuti jarak ke tembok (dihaluskan)                        // sx, sy = posisi jari di LAYAR (opsional): kecepatan tidak tergantung zoom / jarak ke tembok
     if (!S.cur) return; const now = Date.now(), dt = Math.max(8, now - S.t), scr = sx != null;
     const q = scr ? [sx, sy] : [px, py], prev = S.sp || (scr ? q : S.raw);
     if (!S.a) S.a = prev;
@@ -501,10 +505,22 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
       Object.keys(CMODES).forEach(k => { const m = CMODES[k]; gc.append(mk('button', 'gx-wm' + (S.cmode === k ? ' on' : ''), '<i>' + svg(k === 'hp' ? 'phone' : 'lock', 20) + '</i><b>' + m.title + '</b><small>' + m.sub + '</small>', async () => { const ok = await S.setCmode(k); say(ok ? 'Kamera: ' + m.title : 'Gerak HP tidak tersedia di HP ini.'); build(); drawTop(); })); });
       return;
     }
+    if (open === 'dist') {                                               // v76: atur jarak semprot
+      const g = mk('div', 'gx-wms'); panel.append(mk('div', 'gx-h', 'Jarak semprot'), g);
+      [['def', 'Default', 'Seperti biasa: dekat = tipis tajam, jauh = lebar & makin pudar.'], ['sens', 'Sensitivitas jarak', 'Jauh tetap tebal, baru tipis kalau jauh sekali. Atur seberapa peka di bawah.']].forEach(([k, n, sub]) =>
+        g.append(mk('button', 'gx-wm' + (S.dmode === k ? ' on' : ''), '<i>' + svg('near', 20) + '</i><b>' + n + '</b><small>' + sub + '</small>', () => { S.dmode = k; say('Jarak: ' + n); build(); })));
+      if (S.dmode === 'sens') panel.append(slider('Sensitivitas', '', 10, 100, 5, Math.round(S.dsens * 100), v => v + '%', v => { S.dsens = v / 100; }), mk('div', 'gx-note', '100% = sama dengan default. Makin kecil = harus makin jauh baru semprotan tipis.'));
+      const lk = mk('div', 'gx-row'), lb = mk('label', '', 'Kunci jarak'), tg = mk('button', 'gx-b' + (S.dlock ? ' on' : ''), S.dlock ? 'ON' : 'OFF', () => { S.dlock = !S.dlock; if (S.dlock && S.lastT) S.dlockT = Math.round(Math.max(.3, Math.min(5, S.lastT)) * 10) / 10; say(S.dlock ? 'Jarak dikunci ' + S.dlockT.toFixed(1) + ' m' : 'Kunci jarak mati'); build(); drawTop(); });
+      tg.style.minWidth = '64px'; if (S.dlock) { tg.style.setProperty('background', '#e5252a', 'important'); tg.style.setProperty('color', '#fff', 'important'); } lk.append(lb, tg); panel.append(mk('div', 'gx-h gx-h2', 'Kunci jarak'), lk);
+      if (S.dlock) panel.append(slider('Dikunci di', '', .3, 5, .1, S.dlockT, v => Number(v).toFixed(1) + ' m', v => { S.dlockT = v; }));
+      panel.append(mk('div', 'gx-note', 'Kunci ON = semprotan selalu seperti dari jarak itu, mau maju atau mundur. Berlaku di mode Dekat. Refresh halaman = kembali default.'));
+      return;
+    }
     if (open === 'menu') {
       const g = mk('div', 'gx-tools'), tile = (icon, name, f, off) => { const b = mk('button', 'gx-tile', icon + '<span>' + name + '</span>', f); b.disabled = !!off; g.append(b); };
       tile(svg(S.tool, 26), 'Alat', () => toggle('tool'));
       tile('<span class="gx-sw" style="background:' + S.color + '"></span>', 'Warna', () => toggle('color'));
+      tile(svg('near', 26), S.dlock ? 'Jarak 🔒' : 'Jarak', () => toggle('dist'));
       const G = o.guide;
       if (G) { tile(svg('pic', 26), 'Panduan', () => G.press()); if (G.has()) tile(svg('eye', 26), G.seen() ? 'Sembunyikan' : 'Tampilkan', () => { G.eye(); build(); }); }
       panel.append(g); return;

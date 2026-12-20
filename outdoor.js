@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=54';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=55';
 import { createGuide } from './guide.js?v=4';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -693,7 +693,7 @@ export function createExt(c) {
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
       if (sp.mist) sp.mist.visible = false;
-      if (h) { const dk = tl !== 'pilox' ? 1 : sp.pid != null ? (sp.ctl.dk || 1) : sp.ctl.wmode === 'cepat' ? 1 : distK(h.t), r = Math.max(.02, sp.ctl.size / 2 / PPM * dk), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)], reach = clamp(h.t - .3, .22, .6); sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
+      if (h) { const dk = tl !== 'pilox' ? 1 : sp.pid != null ? (sp.ctl.dk || 1) : sp.ctl.wmode === 'cepat' ? 1 : (sp.ctl.dK ? sp.ctl.dK(h.t) : distK(h.t)), r = Math.max(.02, sp.ctl.size / 2 / PPM * dk), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)], reach = clamp(h.t - .3, .22, .6); sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
         sp.can.position.set(cam.position.x + f[0] * reach + rg[0] * .1, cam.position.y + f[1] * reach - .12 * reach / .6, cam.position.z + f[2] * reach + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); if (sp.can.scale && sp.can.scale.setScalar) { sp.can.scale.setScalar(reach / .6); Object.values(sp.tools).forEach(g => g.scale && g.scale.setScalar && g.scale.setScalar(reach / .6)); }   // kaleng sejauh jangkauan tangan (tak menembus tembok), ukuran di layar tetap
         if (sp.mist && sp.pid != null && tl === 'pilox') { const m = sp.mist, j = .85 + Math.random() * .4; m.visible = true; m.material.color.set(sp.ctl.color); m.material.opacity = .18 + Math.random() * .14; m.position.set(h.x + sf.nx * .07, h.y, h.z + sf.nz * .07); m.scale.set(r * 2.6 * j, r * 2.6 * j, 1); if (m.lookAt) m.lookAt(cam.position.x, cam.position.y, cam.position.z); }
         const g = sp.tools[tl]; if (g) { const t = Date.now(), rub = tl === 'hapus' ? Math.cos(t * .018) * .045 : 0, up = tl === 'hapus' ? Math.sin(t * .018) * .03 : 0;   // lap menggosok melingkar
