@@ -153,6 +153,8 @@ export function drawStroke(g, s, from = 0) {
       if (N.dots) { g.globalAlpha = A * fa; g.fillStyle = s.color; g.beginPath(); for (let k = 0; k < 9; k++) { const q = hash(s.seed, i, k) * 6.283, d = Math.sqrt(hash(s.seed, i, k + 20)) * R * w, x = p[0] + Math.cos(q) * d, y = p[1] + Math.sin(q) * d, z = .6 + hash(s.seed, i, k + 50) * Math.min(3, s.size * .03); g.moveTo(x + z, y); g.arc(x, y, z, 0, 6.283); } g.fill(); continue; }
       const r = Math.max(.8, R * w), sp = sprite(s.color, r, N.near ? Math.round(Math.min(.85, N.hard + (1 - w) * .9) * 10) / 10 : Math.round(Math.max(0, Math.min(1, w < 1 ? N.hard + (1 - N.hard) * (1 - w) * .75 : N.hard / Math.sqrt(w))) * 10) / 10);   // cap nyebar: dekat (tipis) = tepi lebih tajam, jauh (lebar) = menyebar lembut
        g.globalAlpha = N.layer ? (1 - Math.pow(1 - A * .32, 1 / 3)) * fa : Math.min(1, A * N.core * .6 * fa);   // lapis: ~1/3 pekat per sapuan
+      if (!N.layer && i > 0) { const q = s.pts[i - 1], dd = Math.min(Math.hypot(p[0] - q[0], p[1] - q[1]), r), rh = r * 2, mist = sprite(s.color, rh, 0);   // v74: kabut semprot tipis di sekeliling goresan -> tumpukan menyatu halus (kepadatan dinormalkan per jarak, pelan/cepat sama)
+        if (mist && dd > 0) { g.globalAlpha = Math.min(1, A * fa * (N.near ? .12 : .3) * dd / rh); g.drawImage(mist, p[0] - rh, p[1] - rh, rh * 2, rh * 2); g.globalAlpha = N.layer ? (1 - Math.pow(1 - A * .32, 1 / 3)) * fa : Math.min(1, A * N.core * .6 * fa); } }
       if (sp) g.drawImage(sp, p[0] - r, p[1] - r, r * 2, r * 2); else { g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], r * .85, 0, 6.283); g.fill(); }
     }
     g.globalAlpha = 1; return;
@@ -212,17 +214,20 @@ export function hitSurf(sf, pos, dir) {
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 export function strokeBox(strokes, W, H) {
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
-  strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (NOZ[s.noz] && (NOZ[s.noz].box || (NOZ[s.noz].near ? 1.1 : .85)) || .85) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
+  strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (s.tool === 'pilox' && !(NOZ[s.noz] || {}).layer ? 1.05 : 0) + (s.size || 10) * (NOZ[s.noz] && (NOZ[s.noz].box || (NOZ[s.noz].near ? 1.1 : .85)) || .85) * (s.tool === 'pilox' && !(NOZ[s.noz] || {}).layer ? 0 : 1) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
   if (a > c) return null; a = Math.max(0, Math.floor(a)); b = Math.max(0, Math.floor(b)); c = Math.min(W, Math.ceil(c)); d = Math.min(H, Math.ceil(d));
   return c - a >= 2 && d - b >= 2 ? { x: a, y: b, w: c - a, h: d - b } : null;
 }
-async function toBlob(strokes, box) {                   // render ulang goresan ke PNG (turunkan resolusi bila lebih dari 340 KB)
+async function encPNG(cv) {                            // toDataURL langsung (canvas.toBlob di Chrome menunggu idle; saat 3D jalan tiap frame bisa ~1 dtk)
+  try { const u = cv.toDataURL('image/png'), bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: 'image/png' }); }
+  catch (e) { return new Promise(r => cv.toBlob(r, 'image/png')); }
+}
+async function toBlob(strokes, box) {                   // render goresan ke PNG; bila > 340 KB, skala dihitung dari ukuran hasil (biasanya 1-2 kali encode saja)
   let sc = 1;
-  for (let i = 0; i < 6; i++) {
-    const cv = document.createElement('canvas'); cv.width = Math.max(2, Math.round(box.w * sc)); cv.height = Math.max(2, Math.round(box.h * sc)); const g = cv.getContext('2d');
+  for (let i = 0; i < 5; i++) { const cv = document.createElement('canvas'); cv.width = Math.max(2, Math.round(box.w * sc)); cv.height = Math.max(2, Math.round(box.h * sc)); const g = cv.getContext('2d');
     g.setTransform(sc, 0, 0, sc, -box.x * sc, -box.y * sc); strokes.forEach(s => drawStroke(g, s, 0)); solidify(g);
-    const b = await new Promise(r => cv.toBlob(r, 'image/png')); if (b && b.size <= 340000) return b; sc *= .72;
-  }
+    const b = await encPNG(cv); if (b && b.size <= 340000) return b;
+    sc *= b ? Math.max(.3, Math.min(.85, Math.sqrt(340000 / b.size) * .9)) : .72; }
   throw new Error('Gambar terlalu besar, kurangi goresan.');
 }
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
@@ -362,10 +367,13 @@ export function createSpray(o) {
     for (const [kind, box, list] of [['erase', eb, mask], ['graffiti', b, S.strokes]]) { if (!box) continue; const parts = splitBox(box); if (!parts) return 'Terlalu lebar (maks 3 potong).'; parts.forEach(p => jobs.push([kind, p, list])); }
     S.busy = true; let pending = false; const mine = [];
     try {
-      for (const [kind, p, list] of jobs) { const blob = await toBlob(list, p), j = await o.wall.submit(kind, p, blob); if (j && j.status === 'pending') pending = true; else if (j && j.id) { mine.push(j.id); if (o.wall.addLocal) await o.wall.addLocal({ id: j.id, seq: j.seq, kind, x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blob); } }
-      if (o.wall.sync) await o.wall.sync(true);
-      const t0 = Date.now(); while (Date.now() - t0 < 2500 && mine.some(id => !(o.wall.imgs && o.wall.imgs.get(id)))) await new Promise(r => setTimeout(r, 100));   // tunggu gambar baru termuat agar tak berkedip
-      await new Promise(r => setTimeout(r, o.settleMs == null ? 650 : o.settleMs)); S.strokes = []; S.redo = []; SN = []; o.sink.reset(); refresh(); trk('grafiti_tempel', pending ? 'menunggu admin' : 'tertempel'); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
+      const blobs = []; for (const [, p, list] of jobs) blobs.push(await toBlob(list, p));   // v74: render dulu semua, lalu kirim paralel per jenis (hapus dulu, baru grafiti)
+      for (const kind of ['erase', 'graffiti']) await Promise.all(jobs.map((jb, i) => jb[0] !== kind ? null : o.wall.submit(kind, jb[1], blobs[i]).then(async j => { const p = jb[1];
+        if (j && j.status === 'pending') pending = true; else if (j && j.id) { mine.push(j.id); if (o.wall.addLocal) await o.wall.addLocal({ id: j.id, seq: j.seq, kind, x: p.x, y: p.y, w: p.w, h: p.h, rot: 0 }, blobs[i]); } })));
+      if (o.wall.sync) { const sy = o.wall.sync(true); if (o.wall.addLocal) sy.catch(() => {}); else await sy; }   // gambar sendiri sudah tampil lokal: sinkron server jalan di latar
+      const t0 = Date.now(); while (Date.now() - t0 < 2500 && mine.some(id => !(o.wall.imgs && o.wall.imgs.get(id)))) await new Promise(r => setTimeout(r, 50));   // tunggu gambar baru termuat agar tak berkedip
+      if (o.sink.flush) o.sink.flush();                 // gambar ulang lapisan tersimpan sekarang juga, lalu draf boleh langsung dikosongkan
+      await new Promise(r => setTimeout(r, o.settleMs != null ? o.settleMs : o.sink.flush ? 0 : 650)); S.strokes = []; S.redo = []; SN = []; o.sink.reset(); refresh(); trk('grafiti_tempel', pending ? 'menunggu admin' : 'tertempel'); return pending ? 'Terkirim · menunggu persetujuan admin' : 'Tertempel ✔ — lanjut menggambar atau tekan ✕';
     } catch (e) { return e.message + (e.retryMs ? ` (${Math.ceil(e.retryMs / 1000)} dtk)` : ''); } finally { S.busy = false; }
   };
   return S;
