@@ -269,7 +269,7 @@ export function createExt(c) {
         },
         full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); } };
       const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose(), onSpray: v => sprayBtn(v) };
-      ctl.cmode = c.moveMode && c.moveMode() === 'hp' ? 'hp' : 'tetap'; ctl.onCmode = async k => k !== 'hp' || !c.motionOn || await c.motionOn();   // v68: mode grafiti mengikuti mode gerak di luar; ganti di dalam grafiti tidak mengubah mode luar
+      ctl.cmode = c.moveMode && /^(hp|ar)$/.test(c.moveMode()) ? 'hp' : 'tetap'; ctl.onCmode = async k => k !== 'hp' || !c.motionOn || await c.motionOn();   // v68: mode grafiti mengikuti mode gerak di luar; ganti di dalam grafiti tidak mengubah mode luar
       const ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
       const mist = mkMist(); outG.add(mist);   // v62: kabut semprot di ujung kaleng saat menyemprot (seperti grafiti VR)

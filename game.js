@@ -5,12 +5,12 @@ let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
 import { createWall } from './wall.js?v=5';
 import { createTryOn } from './tryon.js?v=32';
-import { createExt } from './outdoor.js?v=59';
+import { createExt } from './outdoor.js?v=60';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=2';
 import { createMusic } from './music.js?v=3';
-import { createMotion, MOVES, savedMove, saveMove } from './motion.js?v=1';
+import { createMotion, MOVES, isHP, savedMove, saveMove } from './motion.js?v=2';
 import { createChat } from './chat.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
@@ -602,24 +602,26 @@ addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; jx = jy = 0; });
 /* v68: CARA GERAK (tombol di samping menu): Analog (joystick) atau Gerak HP (putar HP = menoleh, melangkah sungguhan = jalan; lihat motion.js) */
 let moveMode = savedMove(), motion = null;
-const hpOn = () => moveMode === 'hp' && !!(motion && motion.running);
+const hpOn = () => isHP(moveMode) && !!(motion && motion.running);
 const getMotion = () => { if (!motion && renderer) motion = createMotion({ THREE, renderer, canvas: cv, toast }); return motion; };
-async function motionOn() { const m = getMotion(); if (!m) return false; if (m.running) return true; return m.start(() => { toast('Gerak HP berhenti.'); if (moveMode === 'hp') setMove('analog'); }); }
-function motionRestore() { if (moveMode !== 'hp' && motion && motion.running) motion.stop(); }
+async function motionOn(want) { want = want || (moveMode === 'ar' ? 'ar' : 'sensor'); const m = getMotion(); if (!m) return false;   // v69: want 'sensor' (giroskop + langkah) | 'ar'
+  if (m.running && (m.want === want || (want === 'sensor' && m.kind === 'sensor'))) return true; if (m.running) await m.stop();
+  m.want = want; return m.start(() => { toast('Gerak HP berhenti.'); if (isHP(moveMode)) setMove('analog'); }, want); }
+function motionRestore() { if (!motion || !motion.running) return; if (!isHP(moveMode)) motion.stop(); else motionOn(); }
 async function setMove(k) {
-  if (k === 'hp' && !(await motionOn())) k = 'analog';
-  if (k !== 'hp' && motion && motion.running && !(ext && ext.spray && ext.spray())) await motion.stop();
-  moveMode = k; saveMove(k); document.body.classList.toggle('move-hp', k === 'hp'); drawMovePop();
+  if (isHP(k) && !(await motionOn(k === 'ar' ? 'ar' : 'sensor'))) k = 'analog'; else if (k === 'ar' && motion && motion.kind === 'sensor') k = 'hp';   // AR tak tersedia -> giroskop + langkah
+  if (!isHP(k) && motion && motion.running && !(ext && ext.spray && ext.spray())) await motion.stop();
+  moveMode = k; saveMove(k); document.body.classList.toggle('move-hp', isHP(k)); drawMovePop();
 }
 const movePop = document.createElement('div'); movePop.id = 'movePop'; movePop.hidden = true; document.body.appendChild(movePop);
 function drawMovePop() {
   movePop.innerHTML = '<div class="mp-h">cara gerak</div>' + Object.keys(MOVES).map(k => `<button class="mp-c${moveMode === k ? ' on' : ''}" data-m="${k}"><b>${MOVES[k].title}</b><small>${MOVES[k].sub}</small></button>`).join('');
-  const b = $('#bMove'); if (b) b.classList.toggle('on', moveMode === 'hp');
+  const b = $('#bMove'); if (b) b.classList.toggle('on', isHP(moveMode));
 }
-movePop.addEventListener('click', async e => { const c = e.target.closest('[data-m]'); if (!c) return; const k = c.dataset.m; await setMove(k); movePop.hidden = true; toast(k === moveMode ? 'Cara gerak: ' + MOVES[moveMode].title : 'Gerak HP tidak tersedia di HP ini'); });
+movePop.addEventListener('click', async e => { const c = e.target.closest('[data-m]'); if (!c) return; const k = c.dataset.m; await setMove(k); movePop.hidden = true; toast(isHP(k) && !isHP(moveMode) ? 'Gerak HP tidak tersedia di HP ini' : 'Cara gerak: ' + MOVES[moveMode].title); });
 $('#bMove').addEventListener('click', e => { e.stopPropagation(); drawMovePop(); movePop.hidden = !movePop.hidden; });
 document.addEventListener('pointerdown', e => { if (!movePop.hidden && !movePop.contains(e.target) && e.target.id !== 'bMove' && !e.target.closest('#bMove')) movePop.hidden = true; });
-document.body.classList.toggle('move-hp', moveMode === 'hp'); drawMovePop();
+document.body.classList.toggle('move-hp', isHP(moveMode)); drawMovePop();
 const joy = $('#joy'), knob = $('#knob'); let jid = null;
 function joyMove(e) { const r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy), R = r.width / 2 - 10; if (m > R) { dx *= R / m; dy *= R / m; }
   knob.style.transform = `translate(${dx}px,${dy}px)`; jx = Math.abs(dx) > 12 ? dx / R : 0; jy = Math.abs(dy) > 12 ? dy / R : 0; }
@@ -656,11 +658,11 @@ const hitAt = (x, z) => { for (const [a, b, c, d] of solids) { const qx = Math.m
 function pushOut() { for (const [a, b, c, d] of solids) { const qx = Math.max(a, Math.min(pl.x, c)), qz = Math.max(b, Math.min(pl.z, d)), ddx = pl.x - qx, ddz = pl.z - qz, dist = Math.hypot(ddx, ddz); if (dist < PR - 1e-6) { if (dist > 1e-4) { pl.x = qx + ddx / dist * PR; pl.z = qz + ddz / dist * PR; } else pl.x = a - PR; } } }
 function update(dt) {
   const mvAll = motion && motion.running ? motion.read() : null, mv = mvAll && !paused ? mvAll : null;   // dibaca tiap frame (akumulasi tidak menumpuk saat jeda)
-  if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused, mv: mv && (moveMode === 'hp' || (ext.spray && ext.spray())) ? mv : null }); return; }
+  if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused, mv: mv && (isHP(moveMode) || (ext.spray && ext.spray())) ? mv : null }); return; }
   if (storeAuto(dt)) return;
   if (!paused) {
     if (keys.arrowleft) cam.yaw -= dt * 2; if (keys.arrowright) cam.yaw += dt * 2;
-    if (mv && moveMode === 'hp') {                                   // v68: Gerak HP: menoleh = putar HP, jalan = melangkah sungguhan (tetap tertahan benda)
+    if (mv && isHP(moveMode)) {                                   // v68: Gerak HP: menoleh = putar HP, jalan = melangkah sungguhan (tetap tertahan benda)
       cam.yaw += mv.dyaw; cam.pitch = mv.pitch; const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), ox = pl.x, oz = pl.z; let nx = ox + sy * mv.fwd + cy * mv.right, nz = oz - cy * mv.fwd + sy * mv.right;
       if (!hitAt(ox, oz) && hitAt(nx, nz)) { if (!hitAt(nx, oz)) nz = oz; else if (!hitAt(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }
       pl.x = nx; pl.z = nz; pl.ry = Math.atan2(sy, -cy);
@@ -668,7 +670,7 @@ function update(dt) {
     const ix = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + jx, iz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - jy;
     const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = Math.sin(cam.yaw);
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
-    pl.moving = m > .15 || !!(mv && moveMode === 'hp' && Math.hypot(mv.fwd, mv.right) > dt * .35);
+    pl.moving = m > .15 || !!(mv && isHP(moveMode) && Math.hypot(mv.fwd, mv.right) > dt * .35);
     if (pl.moving) {
       const ox = pl.x, oz = pl.z; let nx = ox + dx * 3.4 * dt, nz = oz + dz * 3.4 * dt;
       if (!hitAt(ox, oz) && hitAt(nx, nz)) { if (!hitAt(nx, oz)) nz = oz; else if (!hitAt(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }   // menyusur benda, bukan menembus lalu didorong balik (penyebab getar)
@@ -833,7 +835,7 @@ const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse
 <div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
-  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (moveMode === 'hp') setMove('hp');   // klik PLAY = gestur untuk izin sensor / sesi AR beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');
+  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (isHP(moveMode)) setMove(moveMode);   // klik PLAY = gestur untuk izin sensor / sesi AR beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
 phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
