@@ -40,7 +40,9 @@ export const NOZ = {
 };
 export const NOZ_KEYS = Object.keys(NOZ);
 export const DEF_NOZ = 'g_medium';
-const THIN = .25, TICK = 40;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
+const THIN = .25, THIN_FAST = .78, TICK = 40;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
+/* MODE TAJAM (tombol di samping Stabilizer): 'jarak' = dekat tembok tajam/tipis, jauh lebar (gaya VR); 'cepat' = gerak jari kencang tipis, pelan tebal (mudah di HP) */
+export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok = tajam', sub: 'Jalan mendekat ke tembok = garis tipis & tajam, mundur = semprotan lebar & lembut (seperti grafiti VR)' }, cepat: { name: 'Cepat', title: 'Cepat = tajam', sub: 'Gerak jari kencang = garis tipis & tajam, pelan = tebal. Jarak ke tembok tidak berpengaruh (mudah dikontrol di HP)' } };
 export const distK = t => Math.max(.28, Math.min(2.4, (t || 1.5) / 1.5));   // jarak kamera-tembok (m) -> faktor lebar: 1,5 m = ukuran slider, dekat = tipis tajam, jauh = lebar lembut   // penipisan maksimum saat kencang; jeda animasi tetesan (ms)
 export const BRUSH = TOOLS;                                     // nama lama, tetap diekspor
 export const PALETTE = ['#111111', '#ffffff', '#8a8a8a', '#c9c9c9', '#e0201b', '#ff5a1f', '#ff7a00', '#ffb000', '#ffd400', '#e8ff3a', '#9be21a', '#39ff14',
@@ -155,15 +157,15 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
 const trk = (k, d, o) => { try { typeof window !== 'undefined' && window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };
 export function createSpray(o) {
-  const S = { mode: 'pen', tool: 'pilox', noz: DEF_NOZ, speed: 1, color: '#111111', alpha: 1, stab: 0, dk: 1, sizes: {}, variant: { kuas: 'normal', pena: 'bulat' }, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false, onStroke: null, v: 0, vs: 0, w: 1, fa: 1, nb: 0, nd: 0, t: 0 };
+  const S = { mode: 'pen', tool: 'pilox', noz: DEF_NOZ, speed: 1, color: '#111111', alpha: 1, stab: 0, dk: 1, wmode: 'jarak', sizes: {}, variant: { kuas: 'normal', pena: 'bulat' }, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false, onStroke: null, v: 0, vs: 0, w: 1, fa: 1, nb: 0, nd: 0, t: 0 };
   let W = o.W, H = o.H;
   const sk = () => S.tool === 'pilox' ? 'pilox:' + S.noz : S.tool, range = () => S.tool === 'pilox' ? NOZ[S.noz] : TOOLS[S.tool];
   Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; }); NOZ_KEYS.forEach(k => { S.sizes['pilox:' + k] = NOZ[k].def; });
   try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx3')) || 'null'); if (sv) {
-    if (TOOLS[sv.tool]) S.tool = sv.tool; if (NOZ[sv.noz]) S.noz = sv.noz; Object.keys(VARS).forEach(k => { const v = sv.variant && sv.variant[k]; if (VARS[k][v]) S.variant[k] = v; }); if (sv.ver >= 2 && normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.ver < 5 ? 0 : sv.stab;   /* v62: bawaan stabilizer mati (cat langsung di ujung kaleng seperti VR) */ if (sv.ver >= 2 && sv.speed >= 0 && sv.speed <= 1) S.speed = sv.speed;
+    if (TOOLS[sv.tool]) S.tool = sv.tool; if (NOZ[sv.noz]) S.noz = sv.noz; Object.keys(VARS).forEach(k => { const v = sv.variant && sv.variant[k]; if (VARS[k][v]) S.variant[k] = v; }); if (sv.ver >= 2 && normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (WMODES[sv.wmode]) S.wmode = sv.wmode; if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.ver < 5 ? 0 : sv.stab;   /* v62: bawaan stabilizer mati (cat langsung di ujung kaleng seperti VR) */ if (sv.ver >= 2 && sv.speed >= 0 && sv.speed <= 1) S.speed = sv.speed;
     Object.keys(S.sizes).forEach(k => { const v = sv.ver >= 3 && sv.sizes && sv.sizes[k], R = k.indexOf('pilox:') === 0 ? NOZ[k.slice(6)] : TOOLS[k]; if (v >= R.min && v <= R.max) S.sizes[k] = v; }); if (Array.isArray(sv.recent)) S.recent = sv.recent.map(normHex).filter(Boolean).slice(0, 10); } } catch (e) { }
   S.size = S.sizes[sk()]; S.range = range;
-  S.save = () => { try { localStorage.setItem('fvck.gx3', JSON.stringify({ ver: 5, tool: S.tool, noz: S.noz, variant: S.variant, color: S.color, alpha: S.alpha, stab: S.stab, speed: S.speed, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
+  S.save = () => { try { localStorage.setItem('fvck.gx3', JSON.stringify({ ver: 5, wmode: S.wmode, tool: S.tool, noz: S.noz, variant: S.variant, color: S.color, alpha: S.alpha, stab: S.stab, speed: S.speed, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
   S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[sk()]; S.save(); };
   S.setNoz = n => { if (!NOZ[n]) return; S.noz = n; S.tool = 'pilox'; S.size = S.sizes[sk()]; S.save(); };
   S.retarget = sf => { o.wall = sf.wall; o.W = W = sf.W; o.H = H = sf.H; o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); }); };
@@ -173,6 +175,7 @@ export function createSpray(o) {
   o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); });
   S.setSize = v => { const T = range(); S.size = Math.max(T.min, Math.min(T.max, Math.round(v * 10) / 10)); S.sizes[sk()] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
+  S.setWmode = k => { if (WMODES[k]) { S.wmode = k; S.dk = S.dk0 = 1; S.save(); } };
   S.setStab = v => { S.stab = Math.max(0, Math.min(10, Math.round(v))); S.save(); };
   S.setSpeed = v => { S.speed = Math.max(0, Math.min(1, v)); S.save(); };
   S.setColor = h => { const n = normHex(h); if (!n) return false; S.color = n; if (S.tool === 'hapus') { S.tool = 'pilox'; S.size = S.sizes[sk()]; } S.recent = [n, ...S.recent.filter(x => x !== n)].slice(0, 10); S.save(); return true; };
@@ -181,7 +184,7 @@ export function createSpray(o) {
     if (c.tool === 'pilox') {
       const N = NOZ[c.noz] || NOZ[DEF_NOZ], vs = S.vs * S.speed;                                   // pelan: lebar penuh + pekat; kencang: tipis + bening + stempel merenggang
       const w0 = S.w, a0 = S.fa, dk0 = S.dk0 == null ? S.dk : S.dk0; S.dk0 = S.dk;                                                                  // sedang ~2/3 lebar, kencang banget ~1/4 lebar
-      S.w += ((1 - THIN * vs) - S.w) * .45; S.fa += ((1 - (N.fd == null ? .25 : N.fd) * vs) - S.fa) * .45;
+      S.w += ((1 - (S.wmode === 'cepat' ? THIN_FAST : THIN) * vs) - S.w) * .45; S.fa += ((1 - (N.fd == null ? .25 : N.fd) * vs) - S.fa) * .45;
       let px = l[0], py = l[1], rest = d;
       for (;;) {
         const t = d ? 1 - rest / d : 1, w = (w0 + (S.w - w0) * t) * (dk0 + (S.dk - dk0) * t), st = Math.max(.5, c.size * w * N.gap);
@@ -197,7 +200,7 @@ export function createSpray(o) {
   };
   S.begin = (px, py, dist) => {
     S.end(); const seed = Math.random() * 4e9 | 0;
-    S.dk = S.dk0 = distK(dist); S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
+    S.dk = S.dk0 = S.wmode === 'jarak' ? distK(dist) : 1; S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
     S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
     o.sink.begin(S.cur); o.sink.seg(S.cur, 0);
     if (S.onStroke) S.onStroke();                                          // tombol Undo langsung aktif begitu mulai menyemprot
@@ -260,7 +263,7 @@ export function createSpray(o) {
   };
   const loop = () => { if (!S.cur) { S.raf = 0; return; } chase(); S.raf = requestAnimationFrame(loop); };
   S.move = (px, py, sx, sy, dist) => {
-    if (dist != null) S.dk += (distK(dist) - S.dk) * .35;     // v62: lebar semprot mengikuti jarak ke tembok (dihaluskan)                        // sx, sy = posisi jari di LAYAR (opsional): kecepatan tidak tergantung zoom / jarak ke tembok
+    if (S.wmode !== 'jarak') S.dk = 1; else if (dist != null) S.dk += (distK(dist) - S.dk) * .35;     // v62: lebar semprot mengikuti jarak ke tembok (dihaluskan)                        // sx, sy = posisi jari di LAYAR (opsional): kecepatan tidak tergantung zoom / jarak ke tembok
     if (!S.cur) return; const now = Date.now(), dt = Math.max(8, now - S.t), scr = sx != null;
     const q = scr ? [sx, sy] : [px, py], prev = S.sp || (scr ? q : S.raw);
     if (!S.a) S.a = prev;
@@ -299,7 +302,7 @@ const ICON = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 010 10h-3" transform="translate(0 -3)"/>',
   redo: '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 000 10h3" transform="translate(0 -3)"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   pilox: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M12 3v3"/><path d="M17 4l2-1M18 7h3M17 10l2 1"/>', kuas: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 7 0 8-3 1-2 0-4-2-5z"/>',
-  pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', hand: '<path d="M8 13V6.5a1.5 1.5 0 013 0V11M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6.5a1.5 1.5 0 013 0V13M17 10a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-4.7-2.3L4.5 14.5a1.6 1.6 0 012.4-2.1L8 13.6"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>'
+  pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', hand: '<path d="M8 13V6.5a1.5 1.5 0 013 0V11M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6.5a1.5 1.5 0 013 0V13M17 10a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-4.7-2.3L4.5 14.5a1.6 1.6 0 012.4-2.1L8 13.6"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>', near: '<path d="M19 3v18"/><path d="M4 12h10"/><path d="M10 8l4 4-4 4"/>', fast: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'
 };
 const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
 export const GX_CSS = `body.gxon .hud-top{display:none!important}
@@ -324,6 +327,7 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-row input[type=range]{flex:1;accent-color:#f3efe6;height:28px}
 .gx-tabs{display:flex;gap:6px;margin-bottom:10px}.gx-tabs .gx-b{flex:1;height:34px}
 .gx-pal{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.gx-pal i{aspect-ratio:1;border-radius:9px;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}.gx-pal i.on{border-color:#fff}
+.gx-wm{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 8px;padding:10px 12px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;text-align:left;font:13px system-ui}.gx-wm.on{background:rgba(243,239,230,.16);box-shadow:inset 0 0 0 1.5px #f3efe6}.gx-wm b{display:block;font-size:14px;margin-bottom:2px}.gx-wm small{display:block;opacity:.65;font-size:11px;line-height:1.3}
 .gx-h{margin:10px 2px 6px;font-size:11px;opacity:.6;letter-spacing:.5px;text-transform:uppercase}
 .gx-wheel{display:block;margin:0 auto 8px;width:220px;height:220px;touch-action:none}
 .gx-hex{display:flex;align-items:center;gap:8px;margin-top:4px}.gx-hex input[type=text]{flex:1;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font:600 15px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}`;
@@ -342,11 +346,12 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     const undoB = mk('button', 'gx-b', svg('undo'), () => { if (!S.undo()) say('Tidak ada yang di-undo.'); build(); drawTop(); }); undoB.title = 'Undo'; undoB.disabled = !S.strokes.length;
     const redoB = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); build(); drawTop(); }); redoB.title = 'Redo'; redoB.disabled = !S.redo.length;
     syncUR = () => { undoB.disabled = !S.strokes.length; redoB.disabled = !S.redo.length; };
-    const menu = mk('button', 'gx-b' + (open && open !== 'stab' ? ' on' : ''), svg('menu'), () => toggle('menu')); menu.title = 'Menu';
+    const menu = mk('button', 'gx-b' + (open && open !== 'stab' && open !== 'wmode' ? ' on' : ''), svg('menu'), () => toggle('menu')); menu.title = 'Menu';
     const stb = mk('button', 'gx-b' + (open === 'stab' ? ' on' : ''), '<span>Stabilizer</span>', () => toggle('stab')); stb.title = 'Stabilizer';
+    const wmb = mk('button', 'gx-b' + (open === 'wmode' ? ' on' : ''), svg(S.wmode === 'cepat' ? 'fast' : 'near', 18) + '<span>' + WMODES[S.wmode].name + '</span>', () => toggle('wmode')); wmb.title = 'Mode tajam: ' + WMODES[S.wmode].title;
     shown = S.dirty();
     const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'Simpan' : 'Selesai') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
-    top.append(close, undoB, redoB, menu, stb, hand, mk('span', 'gx-sp'), ok);
+    top.append(close, undoB, redoB, menu, stb, wmb, hand, mk('span', 'gx-sp'), ok);
     if (o.onChange) o.onChange();
   }
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
@@ -357,6 +362,11 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   function build() {
     panel.textContent = ''; panel.hidden = !open; if (!open) return;
     if (open === 'stab') { panel.append(slider('Stabilizer', '', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v))); return; }
+    if (open === 'wmode') {                                              // pilih cara membuat garis tajam
+      panel.append(mk('div', 'gx-h', 'Mode tajam'));
+      Object.keys(WMODES).forEach(k => { const m = WMODES[k]; panel.append(mk('button', 'gx-wm' + (S.wmode === k ? ' on' : ''), svg(k === 'cepat' ? 'fast' : 'near', 26) + '<span><b>' + m.title + '</b><small>' + m.sub + '</small></span>', () => { S.setWmode(k); say('Mode tajam: ' + m.title); open = null; build(); drawTop(); })); });
+      return;
+    }
     if (open === 'menu') {
       const g = mk('div', 'gx-tools'), tile = (icon, name, f, off) => { const b = mk('button', 'gx-tile', icon + '<span>' + name + '</span>', f); b.disabled = !!off; g.append(b); };
       tile(svg(S.tool, 26), 'Alat', () => toggle('tool'));
