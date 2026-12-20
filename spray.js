@@ -57,7 +57,7 @@ export const NOZ_KEYS = Object.keys(NOZ);
 export const DEF_NOZ = 'g_medium';
 const THIN = .25, THIN_FAST = .78, TICK = 40;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
 /* MODE TAJAM (tombol di samping Stabilizer): 'jarak' = dekat tembok tajam/tipis, jauh lebar (gaya VR); 'cepat' = gerak jari kencang tipis, pelan tebal (mudah di HP) */
-export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok', sub: 'Mendekat = garis tipis & tajam. Mundur = semprotan lebar & lembut, seperti grafiti VR.' }, cepat: { name: 'Cepat', title: 'Gerak cepat', sub: 'Gerak kencang = garis tipis & tajam. Pelan = tebal. Jarak tidak berpengaruh, mudah di HP.' } };
+export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok', sub: 'Jauh = semprotan lebar & tipis. Pelan = otomatis lebar & tebal. Kencang = garis tajam. Dinamis, seperti grafiti VR.' }, cepat: { name: 'Cepat', title: 'Gerak cepat', sub: 'Gerak kencang = garis tipis & tajam. Pelan = tebal. Jarak tidak berpengaruh, mudah di HP.' } };
 export const distK = t => { t = t || 1.5; const k = t <= 1.5 ? t / 1.5 : t <= 2.4 ? 1 + (t - 1.5) * .85 : 1.765 + (t - 2.4) * .75; return Math.max(.28, Math.min(2.8, k)); };   // jarak kaleng-tembok (m) -> faktor lebar: dekat = tipis tajam; 1,5-2,4 m sedikit lebih tebal (masih pekat); lebih jauh = melebar
 /* v63: makin JAUH dari tembok, cat makin TIPIS (bening): cat yang sama tersebar di bidang lebih luas (seperti grafiti VR). Faktor kepekatan per stempel. */
 export const distA = dk => dk <= 1.77 ? 1 : Math.max(.1, Math.pow(dk / 1.77, -3.6));   // pekat sampai ~2,4 m; 3 m ~90%; 3,6 m ~70%; lebih jauh makin pudar (sekali sapu)
@@ -246,13 +246,13 @@ export function createSpray(o) {
     if (c.tool === 'pilox') {
       const N = NOZ[c.noz] || NOZ[DEF_NOZ], vs = S.vs * S.speed;                                   // pelan: lebar penuh + pekat; kencang: tipis + bening + stempel merenggang
       const w0 = S.w, a0 = S.fa, dk0 = S.dk0 == null ? S.dk : S.dk0; S.dk0 = S.dk;                                                                  // sedang ~2/3 lebar, kencang banget ~1/4 lebar
-      const sl = Math.max(0, Math.min(1, 1 - (S.v || 0) / 260)) * S.speed; S.w += ((1 + .38 * sl * sl) * (1 - (S.wmode === 'cepat' ? THIN_FAST : THIN) * vs) - S.w) * .3;   // v67: pelan = melebar & menebal (s.d. +38%), kencang = menipis; berubah mulus S.fa += ((1 - (N.fd == null ? .25 : N.fd) * vs) - S.fa) * .45;
+      const sl = Math.max(0, Math.min(1, 1 - (S.v || 0) / 260)) * S.speed; S.sl = sl * sl; S.w += ((1 + (S.wmode === 'jarak' ? .7 : .38) * S.sl) * (1 - (S.wmode === 'cepat' ? THIN_FAST : THIN) * vs) - S.w) * .3;   // v67: pelan = melebar & menebal (s.d. +38%), kencang = menipis; berubah mulus S.fa += ((1 - (N.fd == null ? .25 : N.fd) * vs) - S.fa) * .45;
       let px = l[0], py = l[1], rest = d;
       for (;;) {
         const t = d ? 1 - rest / d : 1, dkt = dk0 + (S.dk - dk0) * t, w = (w0 + (S.w - w0) * t) * dkt, st = Math.max(.5, c.size * w * N.gap);
         if (rest < st) break;
         px += (x - px) / rest * st; py += (y - py) / rest * st; rest -= st;
-        c.pts.push([px, py, 0, +w.toFixed(3), +((a0 + (S.fa - a0) * t) * distA(dkt)).toFixed(3)]);   // v63: jauh = tipis
+        const da = distA(dkt); c.pts.push([px, py, 0, +w.toFixed(3), +((a0 + (S.fa - a0) * t) * (da + (1 - da) * (S.sl || 0) * .6)).toFixed(3)]);   // v67: pelan dari jauh = tetap cukup pekat (tebal)   // v63: jauh = tipis
       }
     } else if (d >= 1.5) { if (c.v === 'cepat') { S.w += ((1 - .75 * S.vs * S.speed) - S.w) * .3; c.pts.push([x, y, 0, +S.w.toFixed(3)]); } else if (c.v === 'kapur') { const n = Math.ceil(d / Math.max(2, c.size * .6)); for (let i = 1; i <= n; i++) c.pts.push([l[0] + (x - l[0]) * i / n, l[1] + (y - l[1]) * i / n, 0]); } else c.pts.push([x, y, 0]); }
     if (c.v === 'mop') { S.gap -= d; while (S.gap <= 0) { const t = d ? Math.max(0, 1 + S.gap / d) : 1, z = c.size; S.gap += z * (.5 + Math.random() * 1.4);

@@ -1,7 +1,7 @@
 // tryon.js v4 - coba kaos di cermin. UI elegan: SEMUA ikon di bilah atas (menggantikan tombol HUD atas), foto kaos di bawah bilah,
 // panah kiri/kanan di sisi layar, kamera otomatis TAMPAK DEPAN karakter.
 // Dipasang dari game.js: ext.tryOn = createTryOn({THREE, camera, getPM, getPl, S, colorOf, AR, rp, esc, openProduct, setPaused, toast})
-import { GX_CSS } from './spray.js?v=42';
+import { GX_CSS } from './spray.js?v=43';
 export const TABS = [['all', 'Semua'], ['pre', 'Pre Order'], ['ready', 'Ready'], ['sold', 'Sold']];
 const TRY_W = .23, TRY_MAXH = .33;                                // cetakan di kaos karakter GLB: lebar 23 cm, maks tinggi 33 cm (proporsi sama dengan kaos di rak)
 const COLLAR = .35, PRINT_TOP = -.15;                               // setengah tinggi badan kapsul (.17 + .36/2); jarak cetakan dari kerah
