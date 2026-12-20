@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=35';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK } from './spray.js?v=36';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -247,7 +247,11 @@ export function createExt(c) {
   }
   const surfPos = (sf, s, d) => [sf.ox + sf.ux * s + sf.nx * d, sf.oz + sf.uz * s + sf.nz * d];
   // ---------- LUKIS GAYA VR: kamera menghadap tembok, jari di layar = sinar ke tembok = semprotan; joystick = geser/maju-mundur ----------
-  let sp = null;
+  let sp = null, mistTex = null;
+  function mkMist() {                                   // bidang kecil bertekstur awan bulat; warnanya = warna cat
+    if (!mistTex) { const cv = mkCv(64, 64), g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.45, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); mistTex = new T.CanvasTexture(cv); }
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), basic({ map: mistTex, transparent: true, depthWrite: false, opacity: .3 })); m.visible = false; m.renderOrder = 19; return m;
+  }
   function startSpray(sf) {
     if (sp || auto || pen.active) return; c.setPrompt(null); dockHide(); trk('grafiti', (sf && (sf.name || sf.id) || '').toString().slice(0, 40));
     ext.cross(() => {
@@ -266,13 +270,14 @@ export function createExt(c) {
         full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); } };
       const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
+      const mist = mkMist(); outG.add(mist);   // v62: kabut semprot di ujung kaleng saat menyemprot (seperti grafiti VR)
       const can = new T.Group(); cyl(.035, .035, .17, 0xd8282b, 0, 0, 0, can, 12).rotation.x = Math.PI / 2; cyl(.03, .03, .045, 0x2b2b2b, 0, 0, .1, can, 12).rotation.x = Math.PI / 2; box(.02, .02, .03, 0xdddddd, 0, 0, .13, can); can.visible = false; outG.add(can);
       const paint = [], held = () => { const g = new T.Group(); g.visible = false; outG.add(g); return g; }, rod = (g, r, len, col, z) => { const m = cyl(r, r, len, col, 0, 0, z, g, 10); m.rotation.x = Math.PI / 2; return m; };
       const tools = { kuas: held(), pena: held(), hapus: held() };
       rod(tools.kuas, .016, .15, 0xb07a3f, -.1); box(.1, .028, .035, 0xc9ced3, 0, 0, -.01, tools.kuas); paint.push(box(.095, .024, .06, 0x111111, 0, 0, .037, tools.kuas));
       paint.push(rod(tools.pena, .028, .15, 0x111111, -.06)); rod(tools.pena, .031, .035, 0xf2f2ea, .03); paint.push(box(.03, .018, .045, 0x111111, 0, 0, .07, tools.pena));
       box(.15, .11, .035, 0xe9e4d8, 0, 0, 0, tools.hapus); box(.09, .075, .05, 0xd6cdb8, .025, -.012, -.01, tools.hapus).rotation.z = .5; box(.05, .05, .045, 0xf5f1e6, -.06, .045, -.005, tools.hapus).rotation.z = -.4;
-      PM.g.visible = false; sp = { paint, tools, sf, s, d, ctl, ui, uiOpt, draft, ring, can, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
+      PM.g.visible = false; sp = { paint, tools, sf, s, d, ctl, ui, uiOpt, draft, ring, can, mist, cpos: null, pid: null, yaw: Math.atan2(-sf.nx, sf.nz), pitch: .2, acc: 0, hit: null, closing: false, yaw0: Math.atan2(-sf.nx, sf.nz), look: null };
       sp.retarget = on => { ctl.discard(); if (opt.wall) opt.wall.preview = null; freeTiles(draft); snaps.length = 0; draft = surfTiles(on, 1); sp.draft = draft; sp.sf = on; ctl.retarget(on); };
       pl.ry = Math.atan2(-sf.nx, -sf.nz); if (cm) { cm.yaw = sp.yaw; cm.pitch = sp.pitch; } st.camPos = null; st.fovKick = 6; st.vx = st.vz = 0; pl.moving = false;
       sp.guide = createGuide({ T, group: outG, surfs: SURFS.filter(w => w.id !== 'south'), el: ui.el, hit: sprayHit, say: t => ui.say(t),
@@ -285,7 +290,7 @@ export function createExt(c) {
     }, { dur: 700, zoom: .04 });
   }
   function sprayDestroy() {
-    const x = sp; if (!x) return; sp = null; x.ctl.discard(); if (x.guide) x.guide.destroy(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); Object.values(x.tools).forEach(g => outG.remove(g)); }
+    const x = sp; if (!x) return; sp = null; x.ctl.discard(); if (x.guide) x.guide.destroy(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); if (x.mist) { outG.remove(x.mist); x.mist.geometry.dispose(); x.mist.material.dispose(); } Object.values(x.tools).forEach(g => outG.remove(g)); }
     const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), px = pl.x, pz = pl.z; PM.g.visible = true; PM.g.position.set(px, 0, pz); PM.g.rotation.y = pl.ry; pl.moving = false;
     st.camPos = null; st.fovKick = 5; st.vx = st.vz = 0; if (cm) { cm.yaw = x.yaw; cm.pitch = .12; } c.setPrompt(null);
   }
@@ -303,7 +308,7 @@ export function createExt(c) {
     const spd = Math.hypot(st.vx, st.vz); if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .4) { const w0 = pl.walk || 0; pl.walk = w0 + dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
     pushOut(pl, solids); pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); c.getPM().g.position.set(pl.x, 0, pl.z);
-    if (spd > .1 && sp.pid != null && sp.ev) { const h = sprayHit(sp.ev); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, sp.ev.clientX, sp.ev.clientY); } }   // jalan sambil menyemprot
+    if (spd > .1 && sp.pid != null && sp.ev) { const h = sprayHit(sp.ev); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, sp.ev.clientX, sp.ev.clientY, h.t); } }   // jalan sambil menyemprot
   }
   const sprayHit = (e, sf = sp && sp.sf) => { if (!sp) return null; const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
@@ -573,8 +578,8 @@ export function createExt(c) {
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
   if (c.cv && c.cv.addEventListener) {
-    c.cv.addEventListener('pointerdown', e => { if (sp && !sp.closing && sp.guide && sp.guide.down(e)) return; if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.ctl.begin(h.px, h.py); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 }; });
-    c.cv.addEventListener('pointermove', e => { if (sp && sp.guide && sp.guide.move(e)) return; if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
+    c.cv.addEventListener('pointerdown', e => { if (sp && !sp.closing && sp.guide && sp.guide.down(e)) return; if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.ctl.begin(h.px, h.py, h.t); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 }; });
+    c.cv.addEventListener('pointermove', e => { if (sp && sp.guide && sp.guide.move(e)) return; if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY, h.t); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
     const up = e => { if (sp && sp.guide && e) sp.guide.up(e); if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { const d = pen.drag; pen.drag = null; pen.speed = swipeSpeed(d.dx, d.dy, performance.now() - d.t); shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
@@ -646,8 +651,10 @@ export function createExt(c) {
       sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } });     // v62: unggah draf tiap frame (hanya potongan yang berubah; dulu maks ~30x/dtk = terasa telat)
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
-      if (h) { const r = Math.max(.02, sp.ctl.size / 2 / PPM), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
-        sp.can.position.set(cam.position.x + f[0] * .6 + rg[0] * .1, 1.6 + f[1] * .6 - .12, cam.position.z + f[2] * .6 + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z);
+      if (sp.mist) sp.mist.visible = false;
+      if (h) { const dk = sp.pid != null && tl === 'pilox' ? sp.ctl.dk || distK(h.t) : tl === 'pilox' ? distK(h.t) : 1, r = Math.max(.02, sp.ctl.size / 2 / PPM * dk), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)], reach = clamp(h.t - .3, .22, .6); sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
+        sp.can.position.set(cam.position.x + f[0] * reach + rg[0] * .1, 1.6 + f[1] * reach - .12 * reach / .6, cam.position.z + f[2] * reach + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); if (sp.can.scale && sp.can.scale.setScalar) { sp.can.scale.setScalar(reach / .6); Object.values(sp.tools).forEach(g => g.scale && g.scale.setScalar && g.scale.setScalar(reach / .6)); }   // kaleng sejauh jangkauan tangan (tak menembus tembok), ukuran di layar tetap
+        if (sp.mist && sp.pid != null && tl === 'pilox') { const m = sp.mist, j = .85 + Math.random() * .4; m.visible = true; m.material.color.set(sp.ctl.color); m.material.opacity = .18 + Math.random() * .14; m.position.set(h.x + sf.nx * .07, h.y, h.z + sf.nz * .07); m.scale.set(r * 2.6 * j, r * 2.6 * j, 1); if (m.lookAt) m.lookAt(cam.position.x, cam.position.y, cam.position.z); }
         const g = sp.tools[tl]; if (g) { const t = Date.now(), rub = tl === 'hapus' ? Math.cos(t * .018) * .045 : 0, up = tl === 'hapus' ? Math.sin(t * .018) * .03 : 0;   // lap menggosok melingkar
           g.position.copy(sp.can.position); g.position.x += rg[0] * rub; g.position.y += up + .015; g.position.z += rg[2] * rub; if (g.lookAt) g.lookAt(h.x, h.y, h.z); if (g.rotateX) g.rotateX(tl === 'hapus' ? -.25 : -.75);
           if (sp.paintCol !== sp.ctl.color) { sp.paintCol = sp.ctl.color; sp.paint.forEach(m => m.material && m.material.color && m.material.color.set && m.material.color.set(sp.ctl.color)); } } }

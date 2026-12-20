@@ -1,5 +1,5 @@
 // mp.js - multiplayer: karakter pemain lain + goresan grafiti live.
-import { drawStroke } from './spray.js?v=35';
+import { drawStroke } from './spray.js?v=36';
 const URL_WS = 'wss://multiplayer.bolasepak.workers.dev/ws';
 
 export function createMP(o) {
