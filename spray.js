@@ -42,7 +42,7 @@ export const NOZ_KEYS = Object.keys(NOZ);
 export const DEF_NOZ = 'g_medium';
 const THIN = .25, THIN_FAST = .78, TICK = 40;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
 /* MODE TAJAM (tombol di samping Stabilizer): 'jarak' = dekat tembok tajam/tipis, jauh lebar (gaya VR); 'cepat' = gerak jari kencang tipis, pelan tebal (mudah di HP) */
-export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok = tajam', sub: 'Jalan mendekat ke tembok = garis tipis & tajam, mundur = semprotan lebar & lembut (seperti grafiti VR)' }, cepat: { name: 'Cepat', title: 'Cepat = tajam', sub: 'Gerak jari kencang = garis tipis & tajam, pelan = tebal. Jarak ke tembok tidak berpengaruh (mudah dikontrol di HP)' } };
+export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok', sub: 'Mendekat = garis tipis & tajam. Mundur = semprotan lebar & lembut, seperti grafiti VR.' }, cepat: { name: 'Cepat', title: 'Gerak cepat', sub: 'Gerak kencang = garis tipis & tajam. Pelan = tebal. Jarak tidak berpengaruh, mudah di HP.' } };
 export const distK = t => Math.max(.28, Math.min(2.4, (t || 1.5) / 1.5));   // jarak kamera-tembok (m) -> faktor lebar: 1,5 m = ukuran slider, dekat = tipis tajam, jauh = lebar lembut   // penipisan maksimum saat kencang; jeda animasi tetesan (ms)
 export const BRUSH = TOOLS;                                     // nama lama, tetap diekspor
 export const PALETTE = ['#111111', '#ffffff', '#8a8a8a', '#c9c9c9', '#e0201b', '#ff5a1f', '#ff7a00', '#ffb000', '#ffd400', '#e8ff3a', '#9be21a', '#39ff14',
@@ -304,7 +304,7 @@ const ICON = {
   pilox: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M12 3v3"/><path d="M17 4l2-1M18 7h3M17 10l2 1"/>', kuas: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 7 0 8-3 1-2 0-4-2-5z"/>',
   pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', hand: '<path d="M8 13V6.5a1.5 1.5 0 013 0V11M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6.5a1.5 1.5 0 013 0V13M17 10a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-4.7-2.3L4.5 14.5a1.6 1.6 0 012.4-2.1L8 13.6"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>', near: '<path d="M19 3v18"/><path d="M4 12h10"/><path d="M10 8l4 4-4 4"/>', fast: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'
 };
-const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
+const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
 export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-noz{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .gx-nz{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 7px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;font:600 11px system-ui}
@@ -330,7 +330,38 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-wm{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 8px;padding:10px 12px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:inherit;text-align:left;font:13px system-ui}.gx-wm.on{background:rgba(243,239,230,.16);box-shadow:inset 0 0 0 1.5px #f3efe6}.gx-wm b{display:block;font-size:14px;margin-bottom:2px}.gx-wm small{display:block;opacity:.65;font-size:11px;line-height:1.3}
 .gx-h{margin:10px 2px 6px;font-size:11px;opacity:.6;letter-spacing:.5px;text-transform:uppercase}
 .gx-wheel{display:block;margin:0 auto 8px;width:220px;height:220px;touch-action:none}
-.gx-hex{display:flex;align-items:center;gap:8px;margin-top:4px}.gx-hex input[type=text]{flex:1;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font:600 15px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}`;
+.gx-hex{display:flex;align-items:center;gap:8px;margin-top:4px}.gx-hex input[type=text]{flex:1;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font:600 15px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}
+/* v62: tampilan elegan */
+@keyframes gxIn{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}
+.gx{color:#f4f1ea}
+.gx-top{left:10px;right:10px;padding:5px;gap:2px;background:rgba(14,14,16,.7);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(255,255,255,.08);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.05)}
+.gx-b{background:transparent;color:rgba(244,241,234,.9);border-radius:11px;transition:background .15s,color .15s,box-shadow .15s}
+.gx-top .gx-b{min-width:34px;height:38px;padding:0 6px}
+.gx-b:active{background:rgba(255,255,255,.12)}
+.gx-b.on{background:rgba(244,241,234,.14);color:#fff;box-shadow:inset 0 0 0 1px rgba(244,241,234,.38)}
+.gx-top .gx-b.cap{flex-direction:column;gap:2px;min-width:42px;padding:0 4px}.gx-b.cap small{font-size:8.5px;font-weight:600;line-height:1;letter-spacing:.2px;opacity:.72;white-space:nowrap}
+.gx-b.ok,.gx-top .gx-b.ok{background:#f4f1ea;color:#141414;padding:0 12px;font-weight:700;font-size:12.5px;letter-spacing:.1px;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+.gx-b.warn{background:#d9342b;color:#fff}
+.gx-dv{flex:none;width:1px;height:20px;margin:0 2px;background:rgba(255,255,255,.12)}
+.gx-msg{top:calc(env(safe-area-inset-top,0px) + 62px);padding:7px 14px;background:rgba(14,14,16,.78);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08);font-weight:500;letter-spacing:.1px}
+.gx-panel{left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 60px);padding:14px;background:rgba(18,18,20,.84);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 18px 44px rgba(0,0,0,.45);animation:gxIn .18s ease-out}
+.gx-h{margin:2px 2px 10px;font-size:10.5px;font-weight:600;letter-spacing:1.1px;opacity:.5}
+.gx-note{margin:6px 2px 0;font-size:11.5px;line-height:1.4;opacity:.55}
+.gx-tile,.gx-nz{background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transition:background .15s}
+.gx-tile.on,.gx-nz.on{background:rgba(244,241,234,.12);box-shadow:inset 0 0 0 1.5px #f4f1ea;color:#fff}
+.gx-row input[type=range]{-webkit-appearance:none;appearance:none;background:transparent}
+.gx-row input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
+.gx-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:#f4f1ea;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.gx-row input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
+.gx-row input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#f4f1ea}
+.gx-row output{width:auto;min-width:46px;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.08);text-align:center}
+.gx-wms{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gx-wm{position:relative;flex-direction:column;align-items:flex-start;gap:8px;margin:0;padding:12px;border-radius:16px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transition:background .15s,box-shadow .15s}
+.gx-wm i{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08)}
+.gx-wm b{font-size:13.5px;font-weight:650;margin:0}
+.gx-wm small{font-size:11px;line-height:1.38;opacity:.6}
+.gx-wm.on{background:rgba(244,241,234,.12);box-shadow:inset 0 0 0 1.5px #f4f1ea}.gx-wm.on i{background:#f4f1ea;color:#141414}
+.gx-wm.on::after{content:"";position:absolute;top:13px;right:13px;width:8px;height:8px;border-radius:50%;background:#f4f1ea}`;
 export function sprayBar(S, o) {                         // o: {onPaste, onClose, onChange, closeArmed}
   if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = GX_CSS; ((document.head || document.body).appendChild(st)); }
   if (document.body.classList) document.body.classList.add('gxon', 'spraying');
@@ -347,11 +378,11 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     const redoB = mk('button', 'gx-b', svg('redo'), () => { S.redoIt(); build(); drawTop(); }); redoB.title = 'Redo'; redoB.disabled = !S.redo.length;
     syncUR = () => { undoB.disabled = !S.strokes.length; redoB.disabled = !S.redo.length; };
     const menu = mk('button', 'gx-b' + (open && open !== 'stab' && open !== 'wmode' ? ' on' : ''), svg('menu'), () => toggle('menu')); menu.title = 'Menu';
-    const stb = mk('button', 'gx-b' + (open === 'stab' ? ' on' : ''), '<span>Stabilizer</span>', () => toggle('stab')); stb.title = 'Stabilizer';
-    const wmb = mk('button', 'gx-b' + (open === 'wmode' ? ' on' : ''), svg(S.wmode === 'cepat' ? 'fast' : 'near', 18) + '<span>' + WMODES[S.wmode].name + '</span>', () => toggle('wmode')); wmb.title = 'Mode tajam: ' + WMODES[S.wmode].title;
+    const stb = mk('button', 'gx-b cap' + (open === 'stab' ? ' on' : ''), svg('stab', 20) + '<small>' + (S.stab ? 'Stabil ' + S.stab : 'Stabil') + '</small>', () => toggle('stab')); stb.title = 'Stabilizer';
+    const wmb = mk('button', 'gx-b cap' + (open === 'wmode' ? ' on' : ''), svg(S.wmode === 'cepat' ? 'fast' : 'near', 20) + '<small>' + WMODES[S.wmode].name + '</small>', () => toggle('wmode')); wmb.title = 'Mode tajam: ' + WMODES[S.wmode].title;
     shown = S.dirty();
     const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'Simpan' : 'Selesai') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
-    top.append(close, undoB, redoB, menu, stb, wmb, hand, mk('span', 'gx-sp'), ok);
+    top.append(close, mk('i', 'gx-dv'), undoB, redoB, mk('i', 'gx-dv'), menu, stb, wmb, hand, mk('span', 'gx-sp'), ok);
     if (o.onChange) o.onChange();
   }
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
@@ -361,10 +392,10 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   }
   function build() {
     panel.textContent = ''; panel.hidden = !open; if (!open) return;
-    if (open === 'stab') { panel.append(slider('Stabilizer', '', 0, 10, 1, S.stab, v => v ? String(v) : 'mati', v => S.setStab(v))); return; }
+    if (open === 'stab') { panel.append(mk('div', 'gx-h', 'Stabilizer'), slider('Kekuatan', '', 0, 10, 1, S.stab, v => v ? String(v) : 'Mati', v => { S.setStab(v); drawTop(); }), mk('div', 'gx-note', 'Mati = cat keluar tepat di ujung kaleng. Makin besar = garis makin halus, ujung goresan sedikit menyusul jari.')); return; }
     if (open === 'wmode') {                                              // pilih cara membuat garis tajam
-      panel.append(mk('div', 'gx-h', 'Mode tajam'));
-      Object.keys(WMODES).forEach(k => { const m = WMODES[k]; panel.append(mk('button', 'gx-wm' + (S.wmode === k ? ' on' : ''), svg(k === 'cepat' ? 'fast' : 'near', 26) + '<span><b>' + m.title + '</b><small>' + m.sub + '</small></span>', () => { S.setWmode(k); say('Mode tajam: ' + m.title); open = null; build(); drawTop(); })); });
+      const g = mk('div', 'gx-wms'); panel.append(mk('div', 'gx-h', 'Mode tajam'), g);
+      Object.keys(WMODES).forEach(k => { const m = WMODES[k]; g.append(mk('button', 'gx-wm' + (S.wmode === k ? ' on' : ''), '<i>' + svg(k === 'cepat' ? 'fast' : 'near', 20) + '</i><b>' + m.title + '</b><small>' + m.sub + '</small>', () => { S.setWmode(k); say('Mode tajam: ' + m.title); open = null; build(); drawTop(); })); });
       return;
     }
     if (open === 'menu') {
