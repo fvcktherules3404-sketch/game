@@ -4,11 +4,11 @@ import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
 import { createWall } from './wall.js?v=5';
-import { createTryOn } from './tryon.js?v=44';
-import { createExt } from './outdoor.js?v=75';
+import { createTryOn } from './tryon.js?v=45';
+import { createExt } from './outdoor.js?v=76';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
-import { createMP } from './mp.js?v=14';
+import { createMP } from './mp.js?v=15';
 import { createMusic } from './music.js?v=3';
 import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
 import { createChat } from './chat.js?v=2';
@@ -836,7 +836,7 @@ const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse
 <div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
-  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (isHP(moveMode)) setMove(moveMode);   // klik PLAY = gestur untuk izin sensor / sesi AR beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');
+  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (isHP(moveMode)) setMove(moveMode); beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');   // klik PLAY = gestur untuk izin sensor / sesi AR / suara
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
 phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {

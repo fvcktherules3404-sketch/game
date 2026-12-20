@@ -251,7 +251,7 @@ const SFX = (() => {
     cur.g.gain.setTargetAtTime(v > .02 ? k * (.35 + v * .9) : 0, t, cur.tool === 'pena' ? .02 : .05);
     if (cur.tool === 'hapus') { acc += d; if (acc > 46 && v > .05) { acc = 0; squeak(); } }
   }
-  return { get state() { return ac ? ac.state : 'none'; }, start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
+  return { test() { unlock(); setTimeout(() => { if (ac && ac.state !== 'running') ac.resume().catch(() => { }); rattle(); }, 80); return ac ? ac.state : 'tidak didukung'; }, get state() { return ac ? ac.state : 'none'; }, start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
 })();
 export { SFX };
 export function strokeBox(strokes, W, H) {
@@ -570,7 +570,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
       tile(svg(S.tool, 26), 'Alat', () => toggle('tool'));
       tile('<span class="gx-sw" style="background:' + S.color + '"></span>', 'Warna', () => toggle('color'));
       tile(svg('near', 26), S.dlock ? 'Jarak 🔒' : 'Jarak', () => toggle('dist'));
-      tile('<span style="font-size:24px;line-height:26px">' + (SFX.on ? '🔊' : '🔇') + '</span>', SFX.on ? 'Suara on' : 'Suara off', () => { SFX.set(!SFX.on); say(SFX.on ? 'Efek suara nyala' : 'Efek suara mati'); build(); });
+      tile('<span style="font-size:24px;line-height:26px">' + (SFX.on ? '🔊' : '🔇') + '</span>', SFX.on ? 'Suara on' : 'Suara off', () => { SFX.set(!SFX.on); if (SFX.on) { const st = SFX.test(); say('Efek suara nyala · tes bunyi kocok (audio: ' + (st === 'running' ? 'aktif' : st) + ')'); } else say('Efek suara mati'); build(); });
       const G = o.guide;
       if (G) { tile(svg('pic', 26), 'Panduan', () => G.press()); if (G.has()) tile(svg('eye', 26), G.seen() ? 'Sembunyikan' : 'Tampilkan', () => { G.eye(); build(); }); }
       panel.append(g); return;
