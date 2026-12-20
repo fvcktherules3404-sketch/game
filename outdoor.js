@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, followRate, followLimit, projDir } from './spray.js?v=40';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, followRate, followLimit } from './spray.js?v=40';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -316,12 +316,8 @@ export function createExt(c) {
     if (sp.off) { sp.off = false; sp.hit = h; sp.ctl.begin(h.px, h.py, h.t); return; }
     sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY, h.t);
   };
-  /* v64: NAVIGASI DI TEMBOK: geser jari = kuas bergeser di tembok sejauh geseran jari; kamera berputar TIDAK menggeser kuas
-     (titik kuas di tembok diproyeksikan ulang ke layar). Dulu posisi layar tetap -> kamera berputar = kuas ikut lari ke tempat lain. */
-  const spRect = () => c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
-  const spClamp = v => { const r = spRect(); v.clientX = clamp(v.clientX, r.left + 1, r.left + r.width - 1); v.clientY = clamp(v.clientY, r.top + 1, r.top + r.height - 1); return v; };
-  const spAnchor = () => { const h = sp.hit; if (!h) return false; const q = projDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, cam.position, h); if (!q) return false;
-    const r = spRect(); sp.ev = spClamp({ clientX: r.left + (q[0] + 1) / 2 * r.width, clientY: r.top + (1 - q[1]) / 2 * r.height }); sp.rel = true; return true; };   // sejak kamera berputar: kuas relatif thd jari
+  /* v64: kuas selalu tepat di bawah jari. Kamera Ikuti hanya berputar SELAMA jari bergerak (jari diam = kamera berhenti halus),
+     jadi kuas tidak lari dari titik yang sedang ditebalkan. */
   const sprayHit = (e, sf = sp && sp.sf) => { if (!sp) return null; const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
     const h = hitSurf(sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); return h && h.t < 7 ? h : null; };
@@ -590,8 +586,8 @@ export function createExt(c) {
     if (pen.state === 'done') { pen.t += dt; if (pen.res === 'DITEPIS') stepBall(st.ball, dt); if (pen.t > 1.6) { pen.state = 'aim'; pen.dive = 0; st.ball.x = F.cx; st.ball.z = F.pen; st.ball.y = .18; st.ball.vx = st.ball.vz = st.ball.vy = 0; } }
   }
   if (c.cv && c.cv.addEventListener) {
-    c.cv.addEventListener('pointerdown', e => { if (sp && !sp.closing && sp.guide && sp.guide.down(e)) return; if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.fp = { x: e.clientX, y: e.clientY }; sp.rel = false; sp.ctl.begin(h.px, h.py, h.t); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 }; });
-    c.cv.addEventListener('pointermove', e => { if (sp && sp.guide && sp.guide.move(e)) return; if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { const f = sp.fp || { x: e.clientX, y: e.clientY }; sp.ev = !sp.rel ? { clientX: e.clientX, clientY: e.clientY } : spClamp({ clientX: (sp.ev ? sp.ev.clientX : e.clientX) + e.clientX - f.x, clientY: (sp.ev ? sp.ev.clientY : e.clientY) + e.clientY - f.y }); sp.fp = { x: e.clientX, y: e.clientY }; sprayTrack(sp.ev); } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
+    c.cv.addEventListener('pointerdown', e => { if (sp && !sp.closing && sp.guide && sp.guide.down(e)) return; if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.fp = { x: e.clientX, y: e.clientY }; sp.spd = 0; sp.mt = 0; sp.ctl.begin(h.px, h.py, h.t); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 }; });
+    c.cv.addEventListener('pointermove', e => { if (sp && sp.guide && sp.guide.move(e)) return; if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { const f = sp.fp || { x: e.clientX, y: e.clientY }, now = performance.now(), dtm = Math.max(8, now - (sp.mt || now - 16)), v = Math.hypot(e.clientX - f.x, e.clientY - f.y) / dtm * 1000; sp.spd = (sp.spd || 0) * .6 + v * .4; sp.mt = now; sp.fp = { x: e.clientX, y: e.clientY }; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sprayTrack(sp.ev); } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
     const up = e => { if (sp && sp.guide && e) sp.guide.up(e); if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.off = false; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { const d = pen.drag; pen.drag = null; pen.speed = swipeSpeed(d.dx, d.dy, performance.now() - d.t); shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
@@ -660,13 +656,13 @@ export function createExt(c) {
       /* v63: KAMERA IKUTI (VR): saat menyemprot, kaleng/jari di tepi layar -> kamera ikut berputar ke arah itu (tengah layar = diam); mode Tetap = diam */
       let turned = false; if (!sp.fr) sp.fr = [0, 0];
       const fw = sp.pid != null && sp.ev && sp.ctl.cmode === 'ikuti' && sp.ctl.mode !== 'hand', r0 = fw && c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : null;
-      const fr = r0 ? followRate((sp.ev.clientX - r0.left) / Math.max(1, r0.width) * 2 - 1, 1 - (sp.ev.clientY - r0.top) / Math.max(1, r0.height) * 2) : [0, 0];
-      fr[0] = followLimit(fr[0], sp.yaw, Math.atan2(-sp.sf.nx, sp.sf.nz)); sp.fr[0] = approach(sp.fr[0], fr[0], 12, dt); sp.fr[1] = approach(sp.fr[1], fr[1], 12, dt); if (!fw && Math.abs(sp.fr[0]) + Math.abs(sp.fr[1]) < .01) sp.fr[0] = sp.fr[1] = 0;
+      const mvK = r0 ? Math.min(1, (sp.spd || 0) / 350) * (performance.now() - (sp.mt || 0) < 90 ? 1 : 0) : 0, fr = mvK ? followRate((sp.ev.clientX - r0.left) / Math.max(1, r0.width) * 2 - 1, 1 - (sp.ev.clientY - r0.top) / Math.max(1, r0.height) * 2).map(v => v * mvK) : [0, 0];
+      fr[0] = followLimit(fr[0], sp.yaw, Math.atan2(-sp.sf.nx, sp.sf.nz)); sp.fr[0] = approach(sp.fr[0], fr[0], fr[0] ? 10 : 22, dt); sp.fr[1] = approach(sp.fr[1], fr[1], fr[1] ? 10 : 22, dt); if (!fw && Math.abs(sp.fr[0]) + Math.abs(sp.fr[1]) < .01) sp.fr[0] = sp.fr[1] = 0;
       if (sp.fr[0] || sp.fr[1]) { const p0 = sp.pitch; sp.yaw += sp.fr[0] * dt; sp.pitch = clamp(sp.pitch + sp.fr[1] * dt, -.9, .9); turned = fw && (sp.fr[0] !== 0 || sp.pitch !== p0); }
       const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
-      if (turned && sp.pid != null && sp.ev && !spAnchor()) sprayTrack(sp.ev);              // kamera berputar: kuas tetap di titik temboknya (lepas tembok = cek kena lagi)
+      if (turned && sp.pid != null && sp.ev) sprayTrack(sp.ev);                             // kamera berputar: kuas tetap di bawah jari
       sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } });     // v62: unggah draf tiap frame (hanya potongan yang berubah; dulu maks ~30x/dtk = terasa telat)
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
