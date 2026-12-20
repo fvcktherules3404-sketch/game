@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=52';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=53';
 import { createGuide } from './guide.js?v=4';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -274,7 +274,7 @@ export function createExt(c) {
         full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); },
         done(stk) { if (stk.tool === 'hapus') return; const bx = strokeBox([stk], sf.W, sf.H); if (!bx) return;   // v71: cat menutup penuh (lihat solidify)
           draft.forEach(t => { if (bx.x + bx.w < t.wx0 || bx.x > t.wx0 + t.ww) return; solidify(t.ctx, (bx.x - t.wx0) * k - 1, bx.y * k - 1, bx.w * k + 2, bx.h * k + 2); t.dirty = true; }); } };
-      const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose(), onSpray: v => sprayBtn(v) };
+      const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose(), onSpray: v => sprayBtn(v), onHeight: v => { if (!sp) return; if (v === 'reset') { sp.hdir = 0; sp.camH = 1.6; } else sp.hdir = v; } };
       ctl.cmode = c.moveMode && /^(hp|ar)$/.test(c.moveMode()) ? 'hp' : 'tetap'; ctl.onCmode = async k => k !== 'hp' || !c.motionOn || await c.motionOn();   // v68: mode grafiti mengikuti mode gerak di luar; ganti di dalam grafiti tidak mengubah mode luar
       const ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
@@ -289,7 +289,7 @@ export function createExt(c) {
       sp.retarget = on => { ctl.discard(); if (opt.wall) opt.wall.preview = null; freeTiles(draft); snaps.length = 0; draft = surfTiles(on, 1); sp.draft = draft; sp.sf = on; ctl.retarget(on); };
       pl.ry = Math.atan2(-sf.nx, -sf.nz); if (cm) { cm.yaw = sp.yaw; cm.pitch = sp.pitch; } st.camPos = null; st.fovKick = 6; st.vx = st.vz = 0; pl.moving = false;
       sp.guide = createGuide({ T, group: outG, surfs: SURFS.filter(w => w.id !== 'south'), el: ui.el, hit: sprayHit, say: t => ui.say(t),
-        centre: () => { const r = c.cv.getBoundingClientRect(), h = sprayHit({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); return { sf: sp.sf, s: h ? h.s : sp.s, y: h ? h.y : 1.6 }; },
+        centre: () => { const r = c.cv.getBoundingClientRect(), h = sprayHit({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); return { sf: sp.sf, s: h ? h.s : sp.s, y: h ? h.y : (sp.camY || 1.6) }; },
         onEdit: () => { ctl.end(); sp.pid = null; sp.hit = null; sp.look = null; ui.closePanel(); },
         look: e => { sp.look = e ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; } });
       uiOpt.guide = sp.guide;
@@ -687,13 +687,14 @@ export function createExt(c) {
       if (sp.pid != null && sp.ty != null && ikuti()) { sp.yaw = approach(sp.yaw, sp.ty, 14, dt); sp.pitch = approach(sp.pitch, sp.tp, 14, dt); }
       const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
-      cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
+      if (sp.camH == null) sp.camH = sp.camY = 1.6; if (sp.hdir) sp.camH = clamp(sp.camH + sp.hdir * 1.3 * dt, .25, Math.max(1.6, sf.h)); sp.camY = approach(sp.camY, sp.camH, 10, dt);   // v75: tinggi kamera (karakter tetap di tanah)
+      cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, sp.camY, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], sp.camY + f[1], sp.cpos.z + f[2]);
       sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } });     // v62: unggah draf tiap frame (hanya potongan yang berubah; dulu maks ~30x/dtk = terasa telat)
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
       if (sp.mist) sp.mist.visible = false;
       if (h) { const dk = tl !== 'pilox' ? 1 : sp.pid != null ? (sp.ctl.dk || 1) : sp.ctl.wmode === 'cepat' ? 1 : distK(h.t), r = Math.max(.02, sp.ctl.size / 2 / PPM * dk), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)], reach = clamp(h.t - .3, .22, .6); sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);
-        sp.can.position.set(cam.position.x + f[0] * reach + rg[0] * .1, 1.6 + f[1] * reach - .12 * reach / .6, cam.position.z + f[2] * reach + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); if (sp.can.scale && sp.can.scale.setScalar) { sp.can.scale.setScalar(reach / .6); Object.values(sp.tools).forEach(g => g.scale && g.scale.setScalar && g.scale.setScalar(reach / .6)); }   // kaleng sejauh jangkauan tangan (tak menembus tembok), ukuran di layar tetap
+        sp.can.position.set(cam.position.x + f[0] * reach + rg[0] * .1, cam.position.y + f[1] * reach - .12 * reach / .6, cam.position.z + f[2] * reach + rg[2] * .1); if (sp.can.lookAt) sp.can.lookAt(h.x, h.y, h.z); if (sp.can.scale && sp.can.scale.setScalar) { sp.can.scale.setScalar(reach / .6); Object.values(sp.tools).forEach(g => g.scale && g.scale.setScalar && g.scale.setScalar(reach / .6)); }   // kaleng sejauh jangkauan tangan (tak menembus tembok), ukuran di layar tetap
         if (sp.mist && sp.pid != null && tl === 'pilox') { const m = sp.mist, j = .85 + Math.random() * .4; m.visible = true; m.material.color.set(sp.ctl.color); m.material.opacity = .18 + Math.random() * .14; m.position.set(h.x + sf.nx * .07, h.y, h.z + sf.nz * .07); m.scale.set(r * 2.6 * j, r * 2.6 * j, 1); if (m.lookAt) m.lookAt(cam.position.x, cam.position.y, cam.position.z); }
         const g = sp.tools[tl]; if (g) { const t = Date.now(), rub = tl === 'hapus' ? Math.cos(t * .018) * .045 : 0, up = tl === 'hapus' ? Math.sin(t * .018) * .03 : 0;   // lap menggosok melingkar
           g.position.copy(sp.can.position); g.position.x += rg[0] * rub; g.position.y += up + .015; g.position.z += rg[2] * rub; if (g.lookAt) g.lookAt(h.x, h.y, h.z); if (g.rotateX) g.rotateX(tl === 'hapus' ? -.25 : -.75);
