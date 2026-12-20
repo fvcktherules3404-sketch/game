@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=34';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar } from './spray.js?v=35';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -643,7 +643,7 @@ export function createExt(c) {
       const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
-      sp.acc += dt; if (sp.acc > .033) { sp.acc = 0; sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } }); }     // unggah draf maks ~30x/dtk
+      sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } });     // v62: unggah draf tiap frame (hanya potongan yang berubah; dulu maks ~30x/dtk = terasa telat)
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });
       if (h) { const r = Math.max(.02, sp.ctl.size / 2 / PPM), rg = [Math.cos(sp.yaw), 0, Math.sin(sp.yaw)]; sp.ring.scale.set(r, r, 1); sp.ring.rotation.y = Math.atan2(sf.nx, sf.nz); sp.ring.position.set(h.x + sf.nx * .05, h.y, h.z + sf.nz * .05);

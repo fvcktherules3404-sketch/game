@@ -202,6 +202,7 @@ export function createSpray(o) {
     if (S.onStroke) S.onStroke();                                          // tombol Undo langsung aktif begitu mulai menyemprot
     S.a = null; S.drips = null; S.sp = null; S.runs = []; S.gap = 0;
     if (S.cur.tool !== 'hapus' && S.cur.v !== 'kapur') S.drip = setInterval(tick, TICK);
+    S.ct = performance.now(); if (!S.raf && typeof requestAnimationFrame === 'function') S.raf = requestAnimationFrame(loop);
   };
   // ujung tetesan: ekor meruncing (makin ke bawah makin kecil), tanpa bulatan
   const taper = () => {
@@ -248,6 +249,15 @@ export function createSpray(o) {
     if (t > 0) lineTo(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
     if (S.pi > 64) { P.splice(0, S.pi - 1); S.pi = 1; }
   };
+  /* v62: stabilizer berbasis WAKTU, bukan per gerakan jari: ujung goresan mengejar jari dengan konstanta waktu stab x 16 ms
+     (frame rate & laju sentuh layar tidak berpengaruh) dan TERUS menyusul tiap frame walau jari diam/melambat (dulu tertahan
+     di belakang sampai jari bergerak lagi -> terasa delay). */
+  const chase = () => {
+    if (!S.cur || !S.path) return; const now = performance.now(), dt = Math.min(64, now - (S.ct || now)); S.ct = now;
+    const rem = S.pl - S.sf; if (rem <= .05) return;
+    follow(S.stab ? rem * (1 - Math.exp(-dt / (S.stab * 16))) : rem);
+  };
+  const loop = () => { if (!S.cur) { S.raf = 0; return; } chase(); S.raf = requestAnimationFrame(loop); };
   S.move = (px, py, sx, sy) => {                        // sx, sy = posisi jari di LAYAR (opsional): kecepatan tidak tergantung zoom / jarak ke tembok
     if (!S.cur) return; const now = Date.now(), dt = Math.max(8, now - S.t), scr = sx != null;
     const q = scr ? [sx, sy] : [px, py], prev = S.sp || (scr ? q : S.raw);
@@ -256,10 +266,10 @@ export function createSpray(o) {
     if (Math.hypot(q[0] - S.a[0], q[1] - S.a[1]) >= (scr ? 4 : 1.2)) { taper(); S.a = q; S.lastMove = now; S.nb = 0; }   // getaran kecil jari tetap dianggap ditahan
     S.raw = [px, py]; S.sp = q;
     { const P = S.path, e = P[P.length - 1], d = Math.hypot(px - e[0], py - e[1]); if (d > .01) { S.pl += d; P.push([px, py, S.pl]); } }
-    follow((S.pl - S.sf) / (1 + S.stab * 1.15));            // stabilizer: titik tertinggal di jejak jari (bukan memotong lurus ke jari)
+    chase();                                               // stabilizer: titik tertinggal di jejak jari (bukan memotong lurus ke jari)
     S.v = S.v * .6 + Math.hypot(q[0] - prev[0], q[1] - prev[1]) / dt * 1000 * .4; S.vs = Math.max(0, Math.min(1, (S.v - 80) / 1020)); S.t = now;
   };
-  S.end = () => { clearInterval(S.drip); S.drip = 0; flow(true); taper(); if (S.cur && S.path) follow(Infinity); S.cur = null; };    // ujung goresan menyusul ke posisi jari
+  S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); S.cur = null; };    // ujung goresan menyusul ke posisi jari
   const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); refresh(); };
   S.undo = () => { S.end(); const s = S.strokes.pop(); if (s) { S.redo.push(s); rebuild(); } return !!s; };
   S.redoIt = () => { const s = S.redo.pop(); if (s) { S.strokes.push(s); rebuild(); } return !!s; };
