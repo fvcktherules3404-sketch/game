@@ -246,7 +246,7 @@ export function createSpray(o) {
     if (c.tool === 'pilox') {
       const N = NOZ[c.noz] || NOZ[DEF_NOZ], vs = S.vs * S.speed;                                   // pelan: lebar penuh + pekat; kencang: tipis + bening + stempel merenggang
       const w0 = S.w, a0 = S.fa, dk0 = S.dk0 == null ? S.dk : S.dk0; S.dk0 = S.dk;                                                                  // sedang ~2/3 lebar, kencang banget ~1/4 lebar
-      const sl = Math.max(0, Math.min(1, 1 - (S.v || 0) / 260)) * S.speed; S.sl = sl * sl; S.w += ((1 + (S.wmode === 'jarak' ? .7 : .38) * S.sl) * (1 - (S.wmode === 'cepat' ? THIN_FAST : THIN) * vs) - S.w) * .3;   // v67: pelan = melebar & menebal (s.d. +38%), kencang = menipis; berubah mulus S.fa += ((1 - (N.fd == null ? .25 : N.fd) * vs) - S.fa) * .45;
+      const sl = Math.max(0, Math.min(1, 1 - (S.v || 0) / 260)) * S.speed; S.sl = sl * sl; S.w += ((1 + (S.wmode === 'jarak' ? .7 : .38) * S.sl) * (1 - (S.wmode === 'cepat' ? THIN_FAST : THIN * Math.max(0, Math.min(1, (1.77 - S.dk) / .77))) * vs) - S.w) * .3;   /* mode Dekat: jauh (>= ~2,4 m) tetap lebar walau kencang; menyempit karena kencang hanya saat dekat */   // v67: pelan = melebar & menebal (s.d. +38%), kencang = menipis; berubah mulus S.fa += ((1 - (N.fd == null ? .25 : N.fd) * vs) - S.fa) * .45;
       let px = l[0], py = l[1], rest = d;
       for (;;) {
         const t = d ? 1 - rest / d : 1, dkt = dk0 + (S.dk - dk0) * t, w = (w0 + (S.w - w0) * t) * dkt, st = Math.max(.5, c.size * w * N.gap);
