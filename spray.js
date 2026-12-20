@@ -58,16 +58,16 @@ export const DEF_NOZ = 'g_medium';
 const THIN = .25, THIN_FAST = .78, TICK = 40;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
 /* MODE TAJAM (tombol di samping Stabilizer): 'jarak' = dekat tembok tajam/tipis, jauh lebar (gaya VR); 'cepat' = gerak jari kencang tipis, pelan tebal (mudah di HP) */
 export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok', sub: 'Mendekat = garis tipis & tajam. Mundur = semprotan lebar & lembut, seperti grafiti VR.' }, cepat: { name: 'Cepat', title: 'Gerak cepat', sub: 'Gerak kencang = garis tipis & tajam. Pelan = tebal. Jarak tidak berpengaruh, mudah di HP.' } };
-export const distK = t => Math.max(.28, Math.min(2.4, (t || 1.5) / 1.5));   // jarak kamera-tembok (m) -> faktor lebar: 1,5 m = ukuran slider, dekat = tipis tajam, jauh = lebar lembut
+export const distK = t => { t = t || 1.5; const k = t <= 1.5 ? t / 1.5 : t <= 2.4 ? 1 + (t - 1.5) * .85 : 1.765 + (t - 2.4) * .75; return Math.max(.28, Math.min(2.8, k)); };   // jarak kaleng-tembok (m) -> faktor lebar: dekat = tipis tajam; 1,5-2,4 m sedikit lebih tebal (masih pekat); lebih jauh = melebar
 /* v63: makin JAUH dari tembok, cat makin TIPIS (bening): cat yang sama tersebar di bidang lebih luas (seperti grafiti VR). Faktor kepekatan per stempel. */
-export const distA = dk => dk <= 1.15 ? 1 : Math.max(.1, Math.pow(dk / 1.15, -2.9));   // <=1,7 m pekat; 2,6 m ~82%; 3 m ~68%; >=3,6 m ~45% (sekali sapu)
+export const distA = dk => dk <= 1.77 ? 1 : Math.max(.1, Math.pow(dk / 1.77, -3.6));   // pekat sampai ~2,4 m; 3 m ~90%; 3,6 m ~70%; lebih jauh makin pudar (sekali sapu)
 /* v63: KAMERA saat melukis. 'ikuti' = seperti kepala di VR: kaleng/jari di tepi layar -> kamera ikut berputar ke arah itu, cat keluar hanya bila
    sinar kena tembok. 'tetap' = kamera diam menghadap arah semula walau kaleng di ujung layar. */
 export const CMODES = { ikuti: { name: 'Ikuti', title: 'Ikuti (VR)', sub: 'Kaleng ke tepi layar = kamera ikut berputar ke arah itu, seperti kepala di VR. Cat keluar saat kena tembok.' },
   tetap: { name: 'Tetap', title: 'Tetap', sub: 'Kamera diam menghadap arah semula, walau kaleng di ujung layar.' } };
 export function followRate(nx, ny) {   // posisi jari di layar (-1..1, kanan/atas = +) -> laju putar kamera [yaw, pitch] rad/dtk; hanya titik tengah = diam
-  const f = (v, dz, max) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * Math.pow(t, 1.6) * max; };   // v63: mulai berputar halus begitu kaleng keluar dari tengah (bukan hanya di tepi), makin ke tepi makin cepat
-  return [f(nx, .06, 1.5), f(ny, .14, .9)];
+  const f = (v, dz, max) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * Math.pow(t, 1.35) * max; };   // v63: mulai berputar halus begitu kaleng keluar dari tengah (bukan hanya di tepi), makin ke tepi makin cepat
+  return [f(nx, .16, 1.7), f(ny, .24, 1)];
 }
 /* kamera ikuti tidak berputar lebih dari ~63 derajat dari arah menghadap tembok (melambat mulai ~40 derajat): tembok tetap terlihat, tak berputar-putar */
 export function followLimit(rate, yaw, face, lim = 1.1) {
@@ -176,28 +176,15 @@ export function demoVar(tool, v) {
   return { tool, v, color: '#f2f2ea', a: 1, size, seed: 7, pts };
 }
 export const replayStroke = (c, s) => drawStroke(c, s, 0);
-/* v63: RELIEF tembok untuk cat. Dari tekstur tembok dibuat pola gelap (hitam, alfa = seberapa gelap cat di titik itu): bagian yang lebih gelap dari
-   sekitarnya (alur, bayang bata), halus tanpa bintik. Cat dikali (1 - alfa) -> nat & tekstur bata tetap terlihat menembus cat, seperti cat semprot asli
-   (bukan stiker rata). Dipakai shader lapisan cat (game, goresan aktif kota) dan kanvas tembok kota (source-atop). Di-cache per tekstur. */
-const relC = new WeakMap();
-function blurWrap(L, w, h, r) {                                  // blur kotak terpisah, membungkus (tekstur berulang)
-  const T = new Float32Array(w * h), O = new Float32Array(w * h), n = 2 * r + 1, m = (v, k) => ((v % k) + k) % k;
-  for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let k = -r; k <= r; k++) s += L[o + m(k, w)]; for (let x = 0; x < w; x++) { T[o + x] = s / n; s += L[o + m(x + r + 1, w)] - L[o + m(x - r, w)]; } }
-  for (let x = 0; x < w; x++) { let s = 0; for (let k = -r; k <= r; k++) s += T[m(k, h) * w + x]; for (let y = 0; y < h; y++) { O[y * w + x] = s / n; s += T[m(y + r + 1, h) * w + x] - T[m(y - r, h) * w + x]; } }
-  return O;
-}
-export function reliefOf(src, k = .45, grain = 0) {
-  if (!src || typeof document === 'undefined') return null; let c = relC.get(src); if (c) return c;
-  const w = src.width | 0, h = src.height | 0; if (w < 2 || h < 2) return null; let px;
-  try { const t = document.createElement('canvas'); t.width = w; t.height = h; const tg = t.getContext('2d'); tg.drawImage(src, 0, 0); px = tg.getImageData(0, 0, w, h).data; } catch (e) { return null; }
-  const L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = (px[i * 4] * .299 + px[i * 4 + 1] * .587 + px[i * 4 + 2] * .114) / 255;
-  const B = blurWrap(L, w, h, Math.max(2, Math.round(Math.min(w, h) / 24))), rnd = rng(w * 31 + h * 7);
-  c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
-  for (let i = 0; i < w * h; i++) { const rel = (L[i] + .04) / (B[i] + .04); d[i * 4 + 3] = Math.max(0, Math.min(.55, k * (1 - rel) + grain * (.5 + rnd()))) * 255 | 0; }
-  g.putImageData(im, 0, 0); relC.set(src, c); return c;
-}
 // ---- sinar kamera -> bidang tembok ----
 export function camDir(yaw, pitch) { const cp = Math.cos(pitch); return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp]; }
+// kebalikan rayDir: titik dunia -> posisi layar [nx, ny] (-1..1); null bila di belakang kamera. Dipakai agar kuas tetap di titik tembok saat kamera berputar.
+export function projDir(yaw, pitch, fovDeg, aspect, pos, pt) {
+  const f = camDir(yaw, pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), up = [-sy * sp, cp, cy * sp];
+  const d = [pt.x - pos.x, pt.y - pos.y, pt.z - pos.z], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z <= 1e-4) return null;
+  const th = Math.tan(fovDeg * Math.PI / 360), tw = th * aspect;
+  return [(d[0] * cy + d[2] * sy) / (z * tw), (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / (z * th)];
+}
 // nx,ny dalam -1..1 (kanan, atas positif). fov = derajat vertikal. Sama dengan kamera THREE.lookAt (kanan = [cos yaw, 0, sin yaw]).
 export function rayDir(yaw, pitch, fovDeg, aspect, nx, ny) {
   const f = camDir(yaw, pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), right = [cy, 0, sy], up = [-sy * sp, cp, cy * sp];
