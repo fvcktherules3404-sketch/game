@@ -179,11 +179,11 @@ export function demoVar(tool, v) {
 export const replayStroke = (c, s) => drawStroke(c, s, 0);
 /* v71: CAT MENUTUP PENUH. Kanvas 2D menyimpan kepekatan 8-bit: titik semprot tipis (mis. 4%) yang ditumpuk berhenti bertambah
    di ~95% (tambahan < 1/255 dibulatkan nol), jadi cat lama di belakang tetap tembus walau disemprot berulang. Setelah goresan selesai
-   (dan saat disimpan), piksel yang sudah >= 90% pekat dibuat 100%. Tepi tipis/halus (< 90%) tidak berubah; aman diulang. */
+   (dan saat disimpan), piksel yang sudah >= 98% pekat dibuat 100% (lompatan <= 2%, tak terlihat). Tumpukan lembut tetap halus; aman diulang. */
 export function solidify(g, x = 0, y = 0, w = g.canvas.width, h = g.canvas.height) {
   x = Math.max(0, Math.floor(x)); y = Math.max(0, Math.floor(y)); w = Math.min(g.canvas.width - x, Math.ceil(w)); h = Math.min(g.canvas.height - y, Math.ceil(h)); if (w < 1 || h < 1) return;
   let d; try { d = g.getImageData(x, y, w, h); } catch { return; } const a = d.data; let ch = false;
-  for (let i = 3; i < a.length; i += 4) if (a[i] >= 230 && a[i] < 255) { a[i] = 255; ch = true; }
+  for (let i = 3; i < a.length; i += 4) if (a[i] >= 250 && a[i] < 255) { a[i] = 255; ch = true; }   // v73: ambang 98% (dulu 90% = tumpukan semprot lembut mendadak pekat bertepi keras)
   if (ch) g.putImageData(d, x, y);
 }
 // ---- sinar kamera -> bidang tembok ----
