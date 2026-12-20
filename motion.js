@@ -14,6 +14,11 @@ export const isHP = k => k === 'hp' || k === 'ar';
 const KEY = 'fvck.move';
 export const savedMove = () => { try { const v = localStorage.getItem(KEY); return isHP(v) ? v : 'analog'; } catch { return 'analog'; } };
 export const saveMove = m => { try { localStorage.setItem(KEY, isHP(m) ? m : 'analog'); } catch { } };
+// v70: pengali jarak langkah. Dunia game = meter asli tapi luas, jadi 1 m jalan sungguhan = GAIN m di game (AR maupun sensor). Bawaan 3x.
+export const GAINS = [1, 2, 3, 4];
+let gainV = (() => { try { const g = +localStorage.getItem('fvck.moveGain'); return GAINS.includes(g) ? g : 3; } catch { return 3; } })();
+export const savedGain = () => gainV;
+export const saveGain = g => { if (!GAINS.includes(g)) return; gainV = g; try { localStorage.setItem('fvck.moveGain', String(g)); } catch { } };
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
@@ -59,7 +64,7 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
   }
   // ---------- sensor ----------
   // R = matriks orientasi HP (perangkat -> dunia: timur, utara, atas), h = arah hadap kamera belakang HP.
-  let devYaw = null, head = 0, R = null, stepLast = 0, stepHi = false, gBase = 9.81, grav = null, vE = 0, vN = 0, tMot = 0;
+  let devYaw = null, head = 0, R = null, stepLast = 0, gBase = 9.81, grav = null, vE = 0, vN = 0, tMot = 0;
   let stepQ = { f: 0, r: 0 };                                     // sisa langkah (meter, relatif arah hadap) yang dialirkan halus
   const onOri = e => {
     if (e.alpha == null || e.beta == null) return; const d = Math.PI / 180, a = e.alpha * d, b = e.beta * d, g = (e.gamma || 0) * d;
@@ -69,32 +74,49 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
     const h = Math.atan2(x, y); pitch = Math.asin(Math.max(-1, Math.min(1, z))); head = h;
     if (devYaw != null) acc.dyaw += wrapA(h - devYaw); devYaw = h;
   };
-  /* Langkah: lonjakan |percepatan| (pantulan badan). Arah langkah: percepatan linear (tanpa gravitasi) diputar ke arah dunia,
-     diintegrasikan jadi kecepatan mendatar yang meluruh (~0,5 dtk), lalu dibandingkan dengan arah hadap saat langkah terdeteksi.
-     Ragu-ragu = maju (paling sering dan paling aman). */
+  /* v70 LANGKAH (lebih presisi):
+     1. Hanya guncangan VERTIKAL dunia (percepatan diputar dengan orientasi HP) yang dihitung: memutar / menggoyang HP saat menoleh
+        tidak lagi terbaca sebagai langkah. Sinyal dihaluskan (~40 ms), langkah = puncak lalu turun (ambang menyesuaikan kekuatan langkah).
+     2. Panjang langkah ikut irama: langkah cepat = lebih panjang (~0,5-0,78 m), dan pergerakan dialirkan sesuai irama jalan
+        sehingga terasa jalan terus, bukan meloncat-loncat.
+     3. Arah (maju/mundur/geser) dari percepatan mendatar dibanding arah hadap; arah baru dipakai bila jelas sekali atau 2 langkah
+        berturut-turut sama (tidak bolak-balik). Ragu-ragu = arah sebelumnya (awalnya maju). */
+  let vf = 0, phase = 0, peak = 0, ampAvg = 2.2, stepIv = .55, dirHold = 'f', lastVote = 'f', flow = 1.4;
   const onMot = e => {
-    const ag = e.accelerationIncludingGravity; if (!ag || ag.x == null) return; const m = Math.hypot(ag.x, ag.y, ag.z), now = performance.now();
-    const dt = tMot ? Math.min(.1, (now - tMot) / 1000) : 0; tMot = now;
+    const ag = e.accelerationIncludingGravity; if (!ag || ag.x == null) return; const now = performance.now();
+    const dt = tMot ? Math.min(.1, (now - tMot) / 1000) : .016; tMot = now;
     let la = e.acceleration && e.acceleration.x != null ? [e.acceleration.x, e.acceleration.y || 0, e.acceleration.z || 0] : null;
     if (!la) { grav = grav ? grav.map((g, i) => g + ([ag.x, ag.y, ag.z][i] - g) * .08) : [ag.x, ag.y, ag.z]; la = [ag.x - grav[0], ag.y - grav[1], ag.z - grav[2]]; }
-    if (R && dt) { const wE = R[0] * la[0] + R[1] * la[1] + R[2] * la[2], wN = R[3] * la[0] + R[4] * la[1] + R[5] * la[2], k = Math.exp(-dt / .5);
+    if (R) { const wE = R[0] * la[0] + R[1] * la[1] + R[2] * la[2], wN = R[3] * la[0] + R[4] * la[1] + R[5] * la[2], k = Math.exp(-dt / .5);
       vE = (vE + wE * dt) * k; vN = (vN + wN * dt) * k; }
-    gBase += (m - gBase) * .02; const v = m - gBase;
-    if (!stepHi && v > 1.6 && now - stepLast > 300) {
-      stepHi = true; stepLast = now;
-      const fE = Math.sin(head), fN = Math.cos(head), lf = vE * fE + vN * fN, lr = vE * fN - vN * fE, T = .07;
-      if (Math.abs(lr) > T && Math.abs(lr) > Math.abs(lf) * 1.3) stepQ.r += Math.sign(lr) * .45;       // geser ke samping ~45 cm
-      else if (lf < -T) stepQ.f -= .5;                                                                    // mundur ~50 cm
-      else stepQ.f += .62;                                                                                // maju ~62 cm
-      vE *= .3; vN *= .3;
-    } else if (stepHi && v < .4) stepHi = false;
+    const up = R ? R[6] * ag.x + R[7] * ag.y + R[8] * ag.z : Math.hypot(ag.x, ag.y, ag.z);   // komponen vertikal dunia (atau besar total bila orientasi belum ada)
+    gBase += (up - gBase) * .01; const vert = up - gBase;
+    vf += (vert - vf) * (1 - Math.exp(-dt / .04));
+    const thr = Math.max(.9, ampAvg * .45);
+    if (phase === 0) { if (vf > thr) { phase = 1; peak = vf; } }
+    else if (phase === 1) { peak = Math.max(peak, vf); if (vf < peak * .5) { phase = 2; if (now - stepLast > 250) step(now); } }
+    else if (vf < 0) phase = 0;
   };
+  function step(now) {
+    const iv = (now - stepLast) / 1000; stepLast = now; if (iv < 2) stepIv += (Math.min(1.2, Math.max(.28, iv)) - stepIv) * .35;
+    ampAvg += (Math.min(6, peak) - ampAvg) * .2;
+    const len = Math.max(.5, Math.min(.78, .4 + .13 / stepIv)); flow = Math.max(.8, Math.min(2.2, len / stepIv * 1.15));
+    const fE = Math.sin(head), fN = Math.cos(head), lf = vE * fE + vN * fN, lr = vE * fN - vN * fE, T = .1;
+    let vote = 'f', mag = 0;
+    if (Math.abs(lr) > T && Math.abs(lr) > Math.abs(lf) * 1.4) { vote = lr > 0 ? 'r' : 'l'; mag = Math.abs(lr); }
+    else if (lf < -T) { vote = 'b'; mag = -lf; }
+    else if (lf > T) { vote = 'f'; mag = lf; }
+    else vote = dirHold;                                                         // ragu-ragu: arah sebelumnya
+    if (vote !== dirHold && (mag > 2 * T || vote === lastVote)) dirHold = vote; lastVote = vote;
+    if (dirHold === 'f') stepQ.f += len; else if (dirHold === 'b') stepQ.f -= len * .8; else stepQ.r += (dirHold === 'r' ? 1 : -1) * len * .7;
+    vE *= .3; vN *= .3;
+  }
   async function startSensor() {
     const DOE = window.DeviceOrientationEvent, DME = window.DeviceMotionEvent;
     try { if (DOE && DOE.requestPermission && (await DOE.requestPermission()) !== 'granted') return false; } catch { return false; }
     try { if (DME && DME.requestPermission) await DME.requestPermission(); } catch { }
     if (!DOE) return false;
-    devYaw = null; R = null; grav = null; vE = vN = 0; tMot = 0; stepQ = { f: 0, r: 0 }; addEventListener('deviceorientation', onOri); addEventListener('devicemotion', onMot); return true;
+    devYaw = null; R = null; grav = null; vE = vN = 0; tMot = 0; stepQ = { f: 0, r: 0 }; vf = 0; phase = 0; dirHold = lastVote = 'f'; gBase = 9.81; addEventListener('deviceorientation', onOri); addEventListener('devicemotion', onMot); return true;
   }
   const stopSensor = () => { removeEventListener('deviceorientation', onOri); removeEventListener('devicemotion', onMot); };
 
@@ -112,8 +134,8 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
   M.read = () => {                 // ambil & kosongkan akumulasi sejak frame lalu
     const r = { dyaw: acc.dyaw, pitch, fwd: acc.fwd, right: acc.right };
     const now = performance.now(), dtR = Math.min(.1, (now - (M.tRead || now)) / 1000); M.tRead = now;
-    if (M.kind === 'sensor') { const q = Math.hypot(stepQ.f, stepQ.r); if (q > 1e-4) { const k = Math.min(1, 1.6 * dtR / q); r.fwd += stepQ.f * k; r.right += stepQ.r * k; stepQ.f -= stepQ.f * k; stepQ.r -= stepQ.r * k; } }   // langkah dialirkan halus 1,6 m/dtk (~0,4 dtk per langkah, tidak bergantung FPS)
-    acc = { dyaw: 0, fwd: 0, right: 0 }; return r;
+    if (M.kind === 'sensor') { const q = Math.hypot(stepQ.f, stepQ.r); if (q > 1e-4) { const k = Math.min(1, flow * dtR / q); r.fwd += stepQ.f * k; r.right += stepQ.r * k; stepQ.f -= stepQ.f * k; stepQ.r -= stepQ.r * k; } }   // langkah dialirkan sesuai irama jalan (tidak bergantung FPS)
+    r.fwd *= gainV; r.right *= gainV; acc = { dyaw: 0, fwd: 0, right: 0 }; return r;
   };
   M.presenting = () => !!(session && renderer.xr && renderer.xr.isPresenting);
   return M;

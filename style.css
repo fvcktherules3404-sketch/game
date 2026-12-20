@@ -289,3 +289,8 @@ body.move-hp #joy{display:none!important}
 body.xr-on #intro{display:none!important}
 @media(max-width:430px){.hud-top .hb{padding:6px 8px}}
 @media(max-width:380px){#bCatalog,#bKasir{padding:6px 6px;font-size:10px}}
+/* v70: pilihan jarak per langkah */
+#movePop .mp-g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#movePop .mp-gb{padding:9px 0;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit;font:700 14px system-ui,sans-serif;cursor:pointer}
+#movePop .mp-gb.on{background:#faf9f7;color:#111;border-color:#faf9f7}
+#movePop .mp-n{opacity:.6;font-size:11px;padding:0 4px}
