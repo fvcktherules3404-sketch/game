@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/favicon.png"><link rel="apple-touch-icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261224">
+<link rel="stylesheet" href="style.css?v=20261225">
 <script defer src="ftr-track.js" data-site="game"></script></head>
 <body>
 <canvas id="game" aria-label="Toko FVCKTHERULES"></canvas>
@@ -18,9 +18,10 @@
 <div id="hud" hidden>
   <div class="hud-top">
     <button class="hb" id="bMenu" aria-label="Menu">☰</button>
+    <button class="hb" id="bMove" aria-label="Cara gerak: analog atau gerak HP"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><path d="M3 9.5l-1.5 2.5L3 14.5M21 9.5l1.5 2.5-1.5 2.5"/></svg></button>
+    <span class="grow"></span>
     <button class="hb" id="bCatalog">KATALOG</button>
     <button class="hb" id="bKasir">KASIR ▸</button>
-    <span class="grow"></span>
     <button class="hb" id="bPhone" aria-label="Buka HP (Berita & Diskusi)">📱</button>
     <button class="hb" id="bView" aria-label="Ganti sudut pandang">TPV</button>
     <button class="hb" id="bMute" aria-label="Musik dan chat" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h16v11.5H11l-5 4v-4H4z"/><path d="M13.2 7v5.3"/><circle cx="11.5" cy="12.4" r="1.8"/><path d="M13.2 7l2.8 1"/></svg></button>
@@ -71,6 +72,6 @@
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js?v=20261246"></script>
+<script type="module" src="game.js?v=20261247"></script>
 </body>
 </html>

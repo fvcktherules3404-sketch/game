@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, } from './spray.js?v=46';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, } from './spray.js?v=47';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -268,7 +268,9 @@ export function createExt(c) {
             else { const g = t.ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); if (snaps[i]) g.drawImage(snaps[i], 0, 0); tileDraw(t, g2 => drawStroke(g2, stk, 0)); } });
         },
         full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); } };
-      const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose() }, ui = sprayBar(ctl, uiOpt);
+      const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose(), onSpray: v => sprayBtn(v) };
+      ctl.cmode = c.moveMode && c.moveMode() === 'hp' ? 'hp' : 'tetap'; ctl.onCmode = async k => k !== 'hp' || !c.motionOn || await c.motionOn();   // v68: mode grafiti mengikuti mode gerak di luar; ganti di dalam grafiti tidak mengubah mode luar
+      const ui = sprayBar(ctl, uiOpt);
       const ring = new T.Mesh(new T.RingGeometry(.85, 1, 28), basic({ color: 0xffffff, transparent: true, opacity: .85, depthTest: false })); ring.visible = false; ring.renderOrder = 20; outG.add(ring);
       const mist = mkMist(); outG.add(mist);   // v62: kabut semprot di ujung kaleng saat menyemprot (seperti grafiti VR)
       const can = new T.Group(); cyl(.035, .035, .17, 0xd8282b, 0, 0, 0, can, 12).rotation.x = Math.PI / 2; cyl(.03, .03, .045, 0x2b2b2b, 0, 0, .1, can, 12).rotation.x = Math.PI / 2; box(.02, .02, .03, 0xdddddd, 0, 0, .13, can); can.visible = false; outG.add(can);
@@ -290,7 +292,7 @@ export function createExt(c) {
     }, { dur: 700, zoom: .04 });
   }
   function sprayDestroy() {
-    const x = sp; if (!x) return; sp = null; x.ctl.discard(); if (x.guide) x.guide.destroy(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); if (x.mist) { outG.remove(x.mist); x.mist.geometry.dispose(); x.mist.material.dispose(); } Object.values(x.tools).forEach(g => outG.remove(g)); }
+    const x = sp; if (!x) return; sp = null; if (c.motionRestore) c.motionRestore(); x.ctl.discard(); if (x.guide) x.guide.destroy(); x.ui.destroy(); freeTiles(x.draft); if (outG.remove) { outG.remove(x.ring); outG.remove(x.can); if (x.mist) { outG.remove(x.mist); x.mist.geometry.dispose(); x.mist.material.dispose(); } Object.values(x.tools).forEach(g => outG.remove(g)); }
     const pl = c.getPl(), PM = c.getPM(), cm = c.getCam && c.getCam(), px = pl.x, pz = pl.z; PM.g.visible = true; PM.g.position.set(px, 0, pz); PM.g.rotation.y = pl.ry; pl.moving = false;
     st.camPos = null; st.fovKick = 5; st.vx = st.vz = 0; if (cm) { cm.yaw = x.yaw; cm.pitch = .12; } c.setPrompt(null);
   }
@@ -302,13 +304,15 @@ export function createExt(c) {
   function sprayMove(dt, inp) {
     const k = inp.keys || {}, ix = (k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), iz = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0), bd = BOUNDS.out, pl = c.getPl();
     if (k.arrowleft) sp.yaw -= dt * 2; if (k.arrowright) sp.yaw += dt * 2;
+    const mv = inp.mv && sp.ctl.cmode === 'hp' ? inp.mv : null; if (mv) { sp.yaw += mv.dyaw; sp.pitch = clamp(mv.pitch, -.9, .9); }   // v68: putar HP = membidik
     const fx = Math.sin(sp.yaw), fz = -Math.cos(sp.yaw), rx = Math.cos(sp.yaw), rz = Math.sin(sp.yaw);
+    if (mv) { pl.x += fx * mv.fwd + rx * mv.right; pl.z += fz * mv.fwd + rz * mv.right; }   // melangkah sungguhan = mendekat / menjauh dari tembok
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
     st.vx = approach(st.vx, dx * 3.6, m > .08 ? 9 : 13, dt); st.vz = approach(st.vz, dz * 3.6, m > .08 ? 9 : 13, dt);
     const spd = Math.hypot(st.vx, st.vz); if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .4) { const w0 = pl.walk || 0; pl.walk = w0 + dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
     pushOut(pl, solids); pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); c.getPM().g.position.set(pl.x, 0, pl.z);
-    if (spd > .1 && sp.pid != null && sp.ev) { if (sp.ty != null && ikuti()) dirTrack(); else sprayTrack(sp.ev); }   // jalan sambil menyemprot
+    if ((spd > .1 || mv) && sp.pid != null && sp.ev) { if (sp.pid === 'btn') sprayTrack(sp.ev = centerEv()); else if (sp.ty != null && ikuti()) dirTrack(); else sprayTrack(sp.ev); }   // jalan sambil menyemprot
   }
   /* v63: jari menyemprot -> sinar ke tembok. Kena tembok = cat keluar; lepas dari tembok = kaleng berhenti (garis tidak menyambung saat kembali). */
   const sprayTrack = e => {
@@ -329,6 +333,13 @@ export function createExt(c) {
     if (sp.off) { sp.off = false; sp.hit = h; sp.ctl.begin(h.px, h.py, h.t); return; }
     sp.hit = h; sp.ctl.move(h.px, h.py, f.x, f.y, h.t);
   };
+  /* v68: GERAK HP di grafiti: bidik dengan titik tengah layar, tahan tombol SEMPROT. Kena tembok = cat keluar, lepas tembok = berhenti. */
+  const centerEv = () => { const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight }; return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
+  function sprayBtn(on) {
+    if (!sp) return;
+    if (on) { if (sp.pid != null || sp.ctl.mode === 'hand') return; sp.pid = 'btn'; sp.ev = centerEv(); sp.fp = { x: sp.ev.clientX, y: sp.ev.clientY }; const h = sprayHit(sp.ev); if (h) { sp.hit = h; sp.off = false; sp.ctl.begin(h.px, h.py, h.t); } else { sp.hit = null; sp.off = true; } return; }
+    if (sp.pid === 'btn') { sp.pid = null; sp.hit = null; sp.off = false; sp.ctl.end(); }
+  }
   const sprayHit = (e, sf = sp && sp.sf) => { if (!sp) return null; const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
     const h = hitSurf(sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); return h && h.t < 7 ? h : null; };
@@ -634,12 +645,13 @@ export function createExt(c) {
     if (sitS) { dockHide(); sitUpdate(dt, inp); return; }
     if (sp) { dockHide(); sprayMove(dt, inp); return; }
     if (k.arrowleft) cm.yaw -= dt * 2; if (k.arrowright) cm.yaw += dt * 2;
+    const mv = inp.mv; let mvd = 0; if (mv) { cm.yaw += mv.dyaw; cm.pitch = mv.pitch; const sy = Math.sin(cm.yaw), cy = Math.cos(cm.yaw); pl.x += sy * mv.fwd + cy * mv.right; pl.z += -cy * mv.fwd + sy * mv.right; mvd = Math.hypot(mv.fwd, mv.right) / Math.max(dt, 1e-3); }   // v68: Gerak HP: menoleh & melangkah sungguhan
     const ix = (k.d ? 1 : 0) - (k.a ? 1 : 0) + (inp.jx || 0), iz = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0) - (inp.jy || 0);
     const fx = Math.sin(cm.yaw), fz = -Math.cos(cm.yaw), rx = Math.cos(cm.yaw), rz = Math.sin(cm.yaw);
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
     // inersia: percepatan lembut, perlambatan lebih cepat (terasa seperti game konsol, bukan geser kaku)
     st.vx = approach(st.vx, dx * 3.6, m > .08 ? 9 : 13, dt); st.vz = approach(st.vz, dz * 3.6, m > .08 ? 9 : 13, dt);
-    const spd = Math.hypot(st.vx, st.vz); pl.moving = spd > .4;
+    const spd = Math.hypot(st.vx, st.vz); pl.moving = spd > .4 || mvd > .35; if (mv) pl.ry = Math.atan2(Math.sin(cm.yaw), -Math.cos(cm.yaw));
     if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .5) { let da = Math.atan2(st.vx, st.vz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 11); }
     if (pl.moving) { const w0 = pl.walk; pl.walk += dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }

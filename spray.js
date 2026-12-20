@@ -64,7 +64,7 @@ export const distA = dk => dk <= 1.77 ? 1 : Math.max(.1, Math.pow(dk / 1.77, -3.
 /* v63: KAMERA saat melukis. 'ikuti' = seperti kepala di VR: kaleng/jari di tepi layar -> kamera ikut berputar ke arah itu, cat keluar hanya bila
    sinar kena tembok. 'tetap' = kamera diam menghadap arah semula walau kaleng di ujung layar. */
 export const CMODES = { tetap: { name: 'Tetap', title: 'Tetap', sub: 'Kamera diam menghadap arah semula, walau kaleng di ujung layar.' },
-  ikuti: { name: 'Ikuti', title: 'Ikuti (VR)', sub: 'Tengah kamera selalu di kuas, seperti kaleng di VR. Geser jari = kuas bergerak di tembok, kamera ikut menoleh dengan halus.' } };
+  hp: { name: 'HP', title: 'Gerak HP', sub: 'Putar HP untuk membidik (titik tengah layar), melangkah sungguhan untuk mendekat atau menjauh. Tahan tombol Semprot.' } };
 export function followRate(nx, ny) {   // posisi jari di layar (-1..1, kanan/atas = +) -> laju putar kamera [yaw, pitch] rad/dtk; hanya titik tengah = diam
   const f = (v, dz, max) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * Math.pow(t, 1.35) * max; };   // v63: mulai berputar halus begitu kaleng keluar dari tengah (bukan hanya di tepi), makin ke tepi makin cepat
   return [f(nx, .16, 1.7), f(ny, .24, 1)];
@@ -223,7 +223,7 @@ export function createSpray(o) {
   const sk = () => S.tool === 'pilox' ? 'pilox:' + S.noz : S.tool, range = () => S.tool === 'pilox' ? NOZ[S.noz] : TOOLS[S.tool];
   Object.keys(TOOLS).forEach(k => { S.sizes[k] = TOOLS[k].def; }); NOZ_KEYS.forEach(k => { S.sizes['pilox:' + k] = NOZ[k].def; });
   try { const sv = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fvck.gx3')) || 'null'); if (sv) {
-    if (TOOLS[sv.tool]) S.tool = sv.tool; if (NOZ[sv.noz]) S.noz = sv.noz; Object.keys(VARS).forEach(k => { const v = sv.variant && sv.variant[k]; if (VARS[k][v]) S.variant[k] = v; }); if (sv.ver >= 2 && normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (WMODES[sv.wmode]) S.wmode = sv.wmode; if (CMODES[sv.cmode] && sv.ver >= 6) S.cmode = sv.cmode;   /* v67: bawaan kamera Tetap (pilihan lama Ikuti direset sekali) */ if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.ver < 5 ? 0 : sv.stab;   /* v62: bawaan stabilizer mati (cat langsung di ujung kaleng seperti VR) */ if (sv.ver >= 2 && sv.speed >= 0 && sv.speed <= 1) S.speed = sv.speed;
+    if (TOOLS[sv.tool]) S.tool = sv.tool; if (NOZ[sv.noz]) S.noz = sv.noz; Object.keys(VARS).forEach(k => { const v = sv.variant && sv.variant[k]; if (VARS[k][v]) S.variant[k] = v; }); if (sv.ver >= 2 && normHex(sv.color)) S.color = normHex(sv.color); if (sv.alpha >= .05 && sv.alpha <= 1) S.alpha = sv.alpha; if (WMODES[sv.wmode]) S.wmode = sv.wmode; /* v68: mode kamera grafiti tidak disimpan: mengikuti mode gerak di luar (Analog = Tetap, Gerak HP = Gerak HP) */ if (sv.stab >= 0 && sv.stab <= 10) S.stab = sv.ver < 5 ? 0 : sv.stab;   /* v62: bawaan stabilizer mati (cat langsung di ujung kaleng seperti VR) */ if (sv.ver >= 2 && sv.speed >= 0 && sv.speed <= 1) S.speed = sv.speed;
     Object.keys(S.sizes).forEach(k => { const v = sv.ver >= 3 && sv.sizes && sv.sizes[k], R = k.indexOf('pilox:') === 0 ? NOZ[k.slice(6)] : TOOLS[k]; if (v >= R.min && v <= R.max) S.sizes[k] = v; }); if (Array.isArray(sv.recent)) S.recent = sv.recent.map(normHex).filter(Boolean).slice(0, 10); } } catch (e) { }
   S.size = S.sizes[sk()]; S.range = range;
   S.save = () => { try { localStorage.setItem('fvck.gx3', JSON.stringify({ ver: 6, wmode: S.wmode, cmode: S.cmode, tool: S.tool, noz: S.noz, variant: S.variant, color: S.color, alpha: S.alpha, stab: S.stab, speed: S.speed, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
@@ -237,7 +237,7 @@ export function createSpray(o) {
   S.setSize = v => { const T = range(); S.size = Math.max(T.min, Math.min(T.max, Math.round(v * 10) / 10)); S.sizes[sk()] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
   S.setWmode = k => { if (WMODES[k]) { S.wmode = k; S.dk = S.dk0 = 1; S.save(); } };
-  S.setCmode = k => { if (CMODES[k]) { S.cmode = k; S.save(); } };
+  S.setCmode = async k => { if (!CMODES[k]) return false; if (S.onCmode && !(await S.onCmode(k))) return false; S.cmode = k; return true; };   // hanya di dalam grafiti; mode luar tidak berubah
   S.setStab = v => { S.stab = Math.max(0, Math.min(10, Math.round(v))); S.save(); };
   S.setSpeed = v => { S.speed = Math.max(0, Math.min(1, v)); S.save(); };
   S.setColor = h => { const n = normHex(h); if (!n) return false; S.color = n; if (S.tool === 'hapus') { S.tool = 'pilox'; S.size = S.sizes[sk()]; } S.recent = [n, ...S.recent.filter(x => x !== n)].slice(0, 10); S.save(); return true; };
@@ -365,7 +365,7 @@ const ICON = {
   redo: '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 000 10h3" transform="translate(0 -3)"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   pilox: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M12 3v3"/><path d="M17 4l2-1M18 7h3M17 10l2 1"/>', kuas: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 7 0 8-3 1-2 0-4-2-5z"/>',
   pena: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>', hapus: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M13 19h8"/>', hand: '<path d="M8 13V6.5a1.5 1.5 0 013 0V11M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6.5a1.5 1.5 0 013 0V13M17 10a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1a6 6 0 01-4.7-2.3L4.5 14.5a1.6 1.6 0 012.4-2.1L8 13.6"/>', stab: '<path d="M3 12c3-6 5-6 7 0s4 6 7 0 2-3 4-3"/>', near: '<path d="M19 3v18"/><path d="M4 12h10"/><path d="M10 8l4 4-4 4"/>', fast: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
-  follow: '<path d="M4.5 9.5A8 8 0 0118 6"/><path d="M18.5 2.5V6.5H14.5"/><rect x="6" y="11" width="12" height="8" rx="2"/><circle cx="12" cy="15" r="2"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>', follow: '<path d="M4.5 9.5A8 8 0 0118 6"/><path d="M18.5 2.5V6.5H14.5"/><rect x="6" y="11" width="12" height="8" rx="2"/><circle cx="12" cy="15" r="2"/>',
   lock: '<rect x="4" y="8" width="16" height="11" rx="2.5"/><circle cx="12" cy="13.5" r="2.6"/><path d="M9 8l1.2-2.5h3.6L15 8"/>'
 };
 const svg = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ''}</svg>`;
@@ -426,12 +426,20 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-wm small{font-size:11px;line-height:1.38;opacity:.6}
 .gx-wm.on{background:rgba(244,241,234,.12);box-shadow:inset 0 0 0 1.5px #f4f1ea}.gx-wm.on i{background:#f4f1ea;color:#141414}
 .gx-wm.on::after{content:"";position:absolute;top:13px;right:13px;width:8px;height:8px;border-radius:50%;background:#f4f1ea}
-.gx-h.gx-h2{margin-top:16px}`;
+.gx-h.gx-h2{margin-top:16px}
+.gx-spr{position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 74px);width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,255,255,.9);background:#e5252a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:800 12px/1 system-ui,sans-serif;letter-spacing:.06em;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+.gx .gx-spr{background:#e5252a!important;color:#fff!important;text-transform:uppercase!important;border:2px solid rgba(255,255,255,.9)!important;padding:0!important;min-height:0!important}.gx .gx-spr.on{background:#b5161b!important}
+.gx-spr small{text-transform:none;font-weight:600;font-size:10px;opacity:.8;letter-spacing:0}.gx-spr.on{background:#b5161b;transform:scale(.93)}.gx-spr[hidden],.gx-aim[hidden]{display:none}
+.gx-aim{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);pointer-events:none}.gx-aim:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff}`;
 export function sprayBar(S, o) {                         // o: {onPaste, onClose, onChange, closeArmed}
   if (!(document.getElementById && document.getElementById('gx-css'))) { const st = document.createElement('style'); st.id = 'gx-css'; st.textContent = GX_CSS; ((document.head || document.body).appendChild(st)); }
   if (document.body.classList) document.body.classList.add('gxon', 'spraying');
   const el = document.createElement('div'); el.className = 'gx'; const top = document.createElement('div'), msg = document.createElement('div'), panel = document.createElement('div');
-  top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none'; el.append(top, msg, panel);
+  top.className = 'gx-top'; msg.className = 'gx-msg'; panel.className = 'gx-panel'; panel.hidden = true; msg.style.display = 'none';
+  const spr = document.createElement('button'), aim = document.createElement('div'); spr.className = 'gx-spr'; spr.innerHTML = '<b>SEMPROT</b><small>tahan</small>'; aim.className = 'gx-aim'; spr.hidden = aim.hidden = true;   // v68: Gerak HP: bidik titik tengah, tahan untuk menyemprot
+  const sprOn = v => { spr.classList.toggle('on', v); if (o.onSpray) o.onSpray(v); };
+  spr.addEventListener('pointerdown', e => { e.preventDefault(); try { spr.setPointerCapture(e.pointerId); } catch { } sprOn(true); }); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => spr.addEventListener(n, () => { if (spr.classList.contains('on')) sprOn(false); }));
+  el.append(top, msg, panel, aim, spr);
   let shown = false, open = null, tab = 'palet', hsv = rgb2hsv(...hex2rgb(S.color)), msgT = 0, syncUR = () => { };
   const say = t => { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; clearTimeout(msgT); if (t) msgT = setTimeout(() => { msg.style.display = 'none'; }, 3800); };
   const mk = (tag, cls, html, f) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (f) e.onclick = f; return e; };
@@ -448,6 +456,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     shown = S.dirty();
     const ok = mk('button', 'gx-b ok', S.busy ? '…' : svg('ok', 18) + '<span>' + (S.dirty() ? 'Simpan' : 'Selesai') + '</span>', async () => { if (S.busy) return; if (!S.dirty()) { if (o.onClose) o.onClose(); return; } say('Mengirim…'); drawTop(); say(await S.paste()); drawTop(); if (o.onPaste) o.onPaste(); });
     top.append(close, mk('i', 'gx-dv'), undoB, redoB, mk('i', 'gx-dv'), menu, stb, wmb, hand, mk('span', 'gx-sp'), ok);
+    spr.hidden = aim.hidden = S.cmode !== 'hp';
     if (o.onChange) o.onChange();
   }
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
@@ -461,7 +470,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
     if (open === 'wmode') {                                              // pilih cara membuat garis tajam
       const g = mk('div', 'gx-wms'), gc = mk('div', 'gx-wms'); panel.append(mk('div', 'gx-h', 'Mode tajam'), g, mk('div', 'gx-h gx-h2', 'Kamera'), gc);
       Object.keys(WMODES).forEach(k => { const m = WMODES[k]; g.append(mk('button', 'gx-wm' + (S.wmode === k ? ' on' : ''), '<i>' + svg(k === 'cepat' ? 'fast' : 'near', 20) + '</i><b>' + m.title + '</b><small>' + m.sub + '</small>', () => { S.setWmode(k); say('Mode tajam: ' + m.title); build(); drawTop(); })); });
-      Object.keys(CMODES).forEach(k => { const m = CMODES[k]; gc.append(mk('button', 'gx-wm' + (S.cmode === k ? ' on' : ''), '<i>' + svg(k === 'ikuti' ? 'follow' : 'lock', 20) + '</i><b>' + m.title + '</b><small>' + m.sub + '</small>', () => { S.setCmode(k); say('Kamera: ' + m.title); build(); drawTop(); })); });
+      Object.keys(CMODES).forEach(k => { const m = CMODES[k]; gc.append(mk('button', 'gx-wm' + (S.cmode === k ? ' on' : ''), '<i>' + svg(k === 'hp' ? 'phone' : 'lock', 20) + '</i><b>' + m.title + '</b><small>' + m.sub + '</small>', async () => { const ok = await S.setCmode(k); say(ok ? 'Kamera: ' + m.title : 'Gerak HP tidak tersedia di HP ini.'); build(); drawTop(); })); });
       return;
     }
     if (open === 'menu') {

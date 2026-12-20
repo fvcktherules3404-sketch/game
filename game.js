@@ -5,11 +5,12 @@ let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
 import { createWall } from './wall.js?v=5';
 import { createTryOn } from './tryon.js?v=32';
-import { createExt } from './outdoor.js?v=58';
+import { createExt } from './outdoor.js?v=59';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=2';
 import { createMusic } from './music.js?v=3';
+import { createMotion, MOVES, savedMove, saveMove } from './motion.js?v=1';
 import { createChat } from './chat.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
@@ -599,6 +600,26 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; jx = jy = 0; });
+/* v68: CARA GERAK (tombol di samping menu): Analog (joystick) atau Gerak HP (putar HP = menoleh, melangkah sungguhan = jalan; lihat motion.js) */
+let moveMode = savedMove(), motion = null;
+const hpOn = () => moveMode === 'hp' && !!(motion && motion.running);
+const getMotion = () => { if (!motion && renderer) motion = createMotion({ THREE, renderer, canvas: cv, toast }); return motion; };
+async function motionOn() { const m = getMotion(); if (!m) return false; if (m.running) return true; return m.start(() => { toast('Gerak HP berhenti.'); if (moveMode === 'hp') setMove('analog'); }); }
+function motionRestore() { if (moveMode !== 'hp' && motion && motion.running) motion.stop(); }
+async function setMove(k) {
+  if (k === 'hp' && !(await motionOn())) k = 'analog';
+  if (k !== 'hp' && motion && motion.running && !(ext && ext.spray && ext.spray())) await motion.stop();
+  moveMode = k; saveMove(k); document.body.classList.toggle('move-hp', k === 'hp'); drawMovePop();
+}
+const movePop = document.createElement('div'); movePop.id = 'movePop'; movePop.hidden = true; document.body.appendChild(movePop);
+function drawMovePop() {
+  movePop.innerHTML = '<div class="mp-h">cara gerak</div>' + Object.keys(MOVES).map(k => `<button class="mp-c${moveMode === k ? ' on' : ''}" data-m="${k}"><b>${MOVES[k].title}</b><small>${MOVES[k].sub}</small></button>`).join('');
+  const b = $('#bMove'); if (b) b.classList.toggle('on', moveMode === 'hp');
+}
+movePop.addEventListener('click', async e => { const c = e.target.closest('[data-m]'); if (!c) return; const k = c.dataset.m; await setMove(k); movePop.hidden = true; toast(k === moveMode ? 'Cara gerak: ' + MOVES[moveMode].title : 'Gerak HP tidak tersedia di HP ini'); });
+$('#bMove').addEventListener('click', e => { e.stopPropagation(); drawMovePop(); movePop.hidden = !movePop.hidden; });
+document.addEventListener('pointerdown', e => { if (!movePop.hidden && !movePop.contains(e.target) && e.target.id !== 'bMove' && !e.target.closest('#bMove')) movePop.hidden = true; });
+document.body.classList.toggle('move-hp', moveMode === 'hp'); drawMovePop();
 const joy = $('#joy'), knob = $('#knob'); let jid = null;
 function joyMove(e) { const r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy), R = r.width / 2 - 10; if (m > R) { dx *= R / m; dy *= R / m; }
   knob.style.transform = `translate(${dx}px,${dy}px)`; jx = Math.abs(dx) > 12 ? dx / R : 0; jy = Math.abs(dy) > 12 ? dy / R : 0; }
@@ -634,14 +655,20 @@ const PR = .35;
 const hitAt = (x, z) => { for (const [a, b, c, d] of solids) { const qx = Math.max(a, Math.min(x, c)), qz = Math.max(b, Math.min(z, d)); if (Math.hypot(x - qx, z - qz) < PR - 1e-6) return true; } return false; };
 function pushOut() { for (const [a, b, c, d] of solids) { const qx = Math.max(a, Math.min(pl.x, c)), qz = Math.max(b, Math.min(pl.z, d)), ddx = pl.x - qx, ddz = pl.z - qz, dist = Math.hypot(ddx, ddz); if (dist < PR - 1e-6) { if (dist > 1e-4) { pl.x = qx + ddx / dist * PR; pl.z = qz + ddz / dist * PR; } else pl.x = a - PR; } } }
 function update(dt) {
-  if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused }); return; }
+  const mvAll = motion && motion.running ? motion.read() : null, mv = mvAll && !paused ? mvAll : null;   // dibaca tiap frame (akumulasi tidak menumpuk saat jeda)
+  if (ext && ext.active) { ext.update(dt, { keys, jx, jy, paused, mv: mv && (moveMode === 'hp' || (ext.spray && ext.spray())) ? mv : null }); return; }
   if (storeAuto(dt)) return;
   if (!paused) {
     if (keys.arrowleft) cam.yaw -= dt * 2; if (keys.arrowright) cam.yaw += dt * 2;
+    if (mv && moveMode === 'hp') {                                   // v68: Gerak HP: menoleh = putar HP, jalan = melangkah sungguhan (tetap tertahan benda)
+      cam.yaw += mv.dyaw; cam.pitch = mv.pitch; const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), ox = pl.x, oz = pl.z; let nx = ox + sy * mv.fwd + cy * mv.right, nz = oz - cy * mv.fwd + sy * mv.right;
+      if (!hitAt(ox, oz) && hitAt(nx, nz)) { if (!hitAt(nx, oz)) nz = oz; else if (!hitAt(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }
+      pl.x = nx; pl.z = nz; pl.ry = Math.atan2(sy, -cy);
+    }
     const ix = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + jx, iz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - jy;
     const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = Math.sin(cam.yaw);
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
-    pl.moving = m > .15;
+    pl.moving = m > .15 || !!(mv && moveMode === 'hp' && Math.hypot(mv.fwd, mv.right) > dt * .35);
     if (pl.moving) {
       const ox = pl.x, oz = pl.z; let nx = ox + dx * 3.4 * dt, nz = oz + dz * 3.4 * dt;
       if (!hitAt(ox, oz) && hitAt(nx, nz)) { if (!hitAt(nx, oz)) nz = oz; else if (!hitAt(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }   // menyusur benda, bukan menembus lalu didorong balik (penyebab getar)
@@ -663,7 +690,7 @@ function update(dt) {
 const camPos = THREE ? new THREE.Vector3() : null, camTar = THREE ? new THREE.Vector3() : null; let camInit = false, camD = 2.5, lastFP = false, frameNo = 0, photoT = 0;
 function updateCamera(dt) {
   if (tryOn && tryOn.active) { tryOn.update(); return; }
-  const act = started, yaw = act ? cam.yaw : t * .15, fpv = fp && act;
+  const act = started, yaw = act ? cam.yaw : t * .15, fpv = (fp || hpOn()) && act;
   const lim = fpv ? 1.25 : .8, lo = fpv ? -1.25 : -.4; if (act) cam.pitch = Math.max(lo, Math.min(lim, cam.pitch));
   const p = act ? cam.pitch : .08, cp = Math.cos(p), sp = Math.sin(p), sy = Math.sin(yaw), cyw = Math.cos(yaw);
   const dir = [sy * cp, sp, -cyw * cp], rgt = [cyw, 0, sy], px = act ? pl.x : 0, pz = act ? pl.z : 0;
@@ -693,7 +720,7 @@ function render(dt) {
     if (outT - photoT > .5) { photoT = outT; photoTick(); }
     ext.render(dt); return;
   }
-  const fpv = fp && started;
+  const fpv = (fp || hpOn()) && started;
   PM.g.visible = !fpv; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; animHuman(PM, pl.walk, pl.moving);
   blob.visible = !fpv && Q === 0; blob.position.set(pl.x, .012, pl.z);
   FPH.visible = fpv;
@@ -709,7 +736,7 @@ function render(dt) {
   if (ext) ext.afterRender();                 // ambil potret frame untuk cross-dissolve (bila ada peralihan menunggu)
 }
 function resize() {
-  if (!renderer) return;
+  if (!renderer || (renderer.xr && renderer.xr.isPresenting)) return;
   prC = prFor(Q); renderer.setPixelRatio(prC);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
@@ -765,7 +792,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 let mp = null, mpT = 0;
@@ -776,11 +803,11 @@ function mpTick(ts) {
     getState: () => ({ started, x: pl.x, z: pl.z, ry: pl.ry, moving: pl.moving, zone: ext && ext.active ? 1 : 0 }), getScene: z => (z ? ext && ext.scene : scene) });
   mp.tick(Math.min(.1, (ts - mpT) / 1000)); mpT = ts;
 }
-function frame(ts) {
+function frame(ts, xrFrame) {                          // v68: dijalankan renderer.setAnimationLoop (juga saat sesi AR Gerak HP)
   try { mpTick(ts); } catch (e) { console.warn('multiplayer', e); }
-  requestAnimationFrame(frame);
-  if (document.hidden) { lastT = ts; return; }
-  if (ts - lastR < 10.5) return;                      // layar 120Hz → render ~60fps (hemat baterai, HP tidak panas)
+  const xrOn = !!(motion && motion.presenting()); if (motion) motion.frame(xrFrame);
+  if (document.hidden && !xrOn) { lastT = ts; return; }
+  if (!xrOn && ts - lastR < 10.5) return;                      // layar 120Hz → render ~60fps (hemat baterai, HP tidak panas)
   lastR = ts;
   const dt = Math.min(.05, (ts - (lastT || ts)) / 1000); lastT = ts; t += dt;
   update(dt); if (!rPause) render(dt);
@@ -795,7 +822,7 @@ function frame(ts) {
   }
 }
 if (renderer) {
-  try { buildWorld(); syncHangers(); syncAcc(); resize(); initExt(); requestAnimationFrame(frame); } catch (e) { showErr(e); renderer = null; }
+  try { buildWorld(); syncHangers(); syncAcc(); resize(); initExt(); renderer.setAnimationLoop(frame); } catch (e) { showErr(e); renderer = null; }
 }
 
 /* ---------- alur layar ---------- */
@@ -806,7 +833,7 @@ const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse
 <div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
-  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');
+  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (moveMode === 'hp') setMove('hp');   // klik PLAY = gestur untuk izin sensor / sesi AR beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
 phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
