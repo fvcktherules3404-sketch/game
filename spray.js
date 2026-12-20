@@ -65,9 +65,9 @@ export const distA = dk => dk <= 1.15 ? 1 : Math.max(.1, Math.pow(dk / 1.15, -2.
    sinar kena tembok. 'tetap' = kamera diam menghadap arah semula walau kaleng di ujung layar. */
 export const CMODES = { ikuti: { name: 'Ikuti', title: 'Ikuti (VR)', sub: 'Kaleng ke tepi layar = kamera ikut berputar ke arah itu, seperti kepala di VR. Cat keluar saat kena tembok.' },
   tetap: { name: 'Tetap', title: 'Tetap', sub: 'Kamera diam menghadap arah semula, walau kaleng di ujung layar.' } };
-export function followRate(nx, ny) {   // posisi jari di layar (-1..1, kanan/atas = +) -> laju putar kamera [yaw, pitch] rad/dtk; bagian tengah layar = diam
-  const f = (v, dz, max) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * t * (.35 + .65 * t) * max; };
-  return [f(nx, .45, 1.2), f(ny, .55, .8)];
+export function followRate(nx, ny) {   // posisi jari di layar (-1..1, kanan/atas = +) -> laju putar kamera [yaw, pitch] rad/dtk; hanya titik tengah = diam
+  const f = (v, dz, max) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * Math.pow(t, 1.6) * max; };   // v63: mulai berputar halus begitu kaleng keluar dari tengah (bukan hanya di tepi), makin ke tepi makin cepat
+  return [f(nx, .06, 1.5), f(ny, .14, .9)];
 }
 /* kamera ikuti tidak berputar lebih dari ~63 derajat dari arah menghadap tembok (melambat mulai ~40 derajat): tembok tetap terlihat, tak berputar-putar */
 export function followLimit(rate, yaw, face, lim = 1.1) {

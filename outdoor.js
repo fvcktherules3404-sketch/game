@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, followRate, followLimit, reliefOf } from './spray.js?v=38';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, followRate, followLimit, reliefOf } from './spray.js?v=39';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -681,7 +681,7 @@ export function createExt(c) {
       let turned = false; if (!sp.fr) sp.fr = [0, 0];
       const fw = sp.pid != null && sp.ev && sp.ctl.cmode === 'ikuti' && sp.ctl.mode !== 'hand', r0 = fw && c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : null;
       const fr = r0 ? followRate((sp.ev.clientX - r0.left) / Math.max(1, r0.width) * 2 - 1, 1 - (sp.ev.clientY - r0.top) / Math.max(1, r0.height) * 2) : [0, 0];
-      fr[0] = followLimit(fr[0], sp.yaw, Math.atan2(-sp.sf.nx, sp.sf.nz)); sp.fr[0] = approach(sp.fr[0], fr[0], 7, dt); sp.fr[1] = approach(sp.fr[1], fr[1], 7, dt); if (!fw && Math.abs(sp.fr[0]) + Math.abs(sp.fr[1]) < .01) sp.fr[0] = sp.fr[1] = 0;
+      fr[0] = followLimit(fr[0], sp.yaw, Math.atan2(-sp.sf.nx, sp.sf.nz)); sp.fr[0] = approach(sp.fr[0], fr[0], 16, dt); sp.fr[1] = approach(sp.fr[1], fr[1], 16, dt); if (!fw && Math.abs(sp.fr[0]) + Math.abs(sp.fr[1]) < .01) sp.fr[0] = sp.fr[1] = 0;
       if (sp.fr[0] || sp.fr[1]) { const p0 = sp.pitch; sp.yaw += sp.fr[0] * dt; sp.pitch = clamp(sp.pitch + sp.fr[1] * dt, -.9, .9); turned = fw && (sp.fr[0] !== 0 || sp.pitch !== p0); }
       const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
