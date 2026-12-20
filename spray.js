@@ -210,6 +210,40 @@ export function hitSurf(sf, pos, dir) {
   return { s, y, t, x, z, px: s * PPM, py: (sf.h - y) * PPM };
 }
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
+/* v77: efek suara alat (Web Audio, tanpa file): pilox = desis semprot, kuas = sapuan cat, pena = gores bolpen, penghapus = cit-cit gosok */
+const SFX = (() => {
+  let ac = null, nb = null, cur = null, lx = null, ly = null, lt = 0, acc = 0, on = true;
+  try { on = localStorage.getItem('fvck.sfx') !== '0'; } catch (e) { }
+  const ctx = () => { if (ac) return ac; const A = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!A) return null; ac = new A();
+    nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return ac; };
+  const noise = () => { const s = ac.createBufferSource(); s.buffer = nb; s.loop = true; s.loopStart = Math.random(); return s; };
+  const filt = (type, f, q) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  function stop() { if (!cur) return; const c = cur; cur = null; const t = ac.currentTime; try { c.g.gain.cancelScheduledValues(t); c.g.gain.setTargetAtTime(0, t, .04); c.srcs.forEach(s => s.stop(t + .3)); } catch (e) { } }
+  function start(tool) {
+    stop(); if (!on || !ctx()) return; if (ac.state === 'suspended') ac.resume().catch(() => { });
+    const t = ac.currentTime, g = ac.createGain(); g.gain.value = 0; g.connect(ac.destination); const srcs = [];
+    if (tool === 'pilox') { const n = noise(), hp = filt('highpass', 1800, .7), bp = filt('bandpass', 6500, .6); n.connect(hp); hp.connect(bp); bp.connect(g); n.start(); srcs.push(n);
+      const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 7 + Math.random() * 3; lg.gain.value = 600; lfo.connect(lg); lg.connect(bp.frequency); lfo.start(); srcs.push(lfo);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .03); g.gain.setTargetAtTime(.2, t + .03, .15); }
+    else if (tool === 'kuas') { const n = noise(), lp = filt('lowpass', 1100, .8), bp = filt('bandpass', 700, .5); n.connect(lp); lp.connect(bp); bp.connect(g); n.start(); srcs.push(n); }
+    else if (tool === 'pena') { const n = noise(), bp = filt('bandpass', 3800, 2.5), hp = filt('highpass', 1500, .7); n.connect(bp); bp.connect(hp); hp.connect(g); n.start(); srcs.push(n); }
+    else if (tool === 'hapus') { const n = noise(), lp = filt('bandpass', 900, .9); n.connect(lp); lp.connect(g); n.start(); srcs.push(n); }
+    cur = { tool, g, srcs }; lx = ly = null; lt = performance.now(); acc = 0;
+  }
+  function squeak() { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), f = 1700 + Math.random() * 900; o.type = 'triangle';
+    o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (1.12 + Math.random() * .12), t + .06); o.frequency.linearRampToValueAtTime(f * .95, t + .1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .13); }
+  function move(sx, sy) {
+    if (!cur || sx == null) return; const now = performance.now(), dt = Math.max(8, now - lt) / 1000; lt = now;
+    const d = lx == null ? 0 : Math.hypot(sx - lx, sy - ly); lx = sx; ly = sy; const v = Math.min(1, d / dt / 1400), t = ac.currentTime;
+    if (cur.tool === 'pilox') { cur.g.gain.setTargetAtTime(.2 + v * .08, t, .08); return; }
+    const k = cur.tool === 'kuas' ? .3 : cur.tool === 'pena' ? .16 * (.6 + Math.random() * .7) : .07;
+    cur.g.gain.setTargetAtTime(v > .02 ? k * (.35 + v * .9) : 0, t, cur.tool === 'pena' ? .02 : .05);
+    if (cur.tool === 'hapus') { acc += d; if (acc > 46 && v > .05) { acc = 0; squeak(); } }
+  }
+  return { start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
+})();
+export { SFX };
 export function strokeBox(strokes, W, H) {
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
   strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (NOZ[s.noz] && (NOZ[s.noz].box || (NOZ[s.noz].near ? 1.1 : .85)) || .85) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
@@ -277,7 +311,7 @@ export function createSpray(o) {
     if (c.tool === 'hapus') refresh();
     if (c.pts.length > from) o.sink.seg(c, from);
   };
-  S.begin = (px, py, dist) => {
+  S.begin = (px, py, dist) => { try { SFX.start(S.tool); } catch (e) { }
     S.end(); const seed = Math.random() * 4e9 | 0;
     if (dist != null) S.lastT = dist; S.dk = S.dk0 = S.wmode === 'jarak' ? S.dK(dist) : 1; S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, S.tool === 'pilox' ? +distA(S.dk).toFixed(3) : 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
     snapPush(S.cur); S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
@@ -341,7 +375,7 @@ export function createSpray(o) {
     follow(S.stab ? rem * (1 - Math.exp(-dt / (S.stab * 16))) : rem);
   };
   const loop = () => { if (!S.cur) { S.raf = 0; return; } chase(); S.raf = requestAnimationFrame(loop); };
-  S.move = (px, py, sx, sy, dist) => {
+  S.move = (px, py, sx, sy, dist) => { try { SFX.move(sx, sy); } catch (e) { }
     if (S.wmode !== 'jarak') S.dk = 1; else if (dist != null) { S.lastT = dist; S.dk += (S.dK(dist) - S.dk) * .35; }     // v62: lebar semprot mengikuti jarak ke tembok (dihaluskan)                        // sx, sy = posisi jari di LAYAR (opsional): kecepatan tidak tergantung zoom / jarak ke tembok
     if (!S.cur) return; const now = Date.now(), dt = Math.max(8, now - S.t), scr = sx != null;
     const q = scr ? [sx, sy] : [px, py], prev = S.sp || (scr ? q : S.raw);
@@ -353,7 +387,7 @@ export function createSpray(o) {
     chase();                                               // stabilizer: titik tertinggal di jejak jari (bukan memotong lurus ke jari)
     S.v = S.v * .6 + Math.hypot(q[0] - prev[0], q[1] - prev[1]) / dt * 1000 * .4; S.vs = Math.max(0, Math.min(1, (S.v - 80) / 1020)); S.t = now;
   };
-  S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); if (S.cur && o.sink.done) o.sink.done(S.cur); S.cur = null; };   // v71: padatkan cat goresan ini    // ujung goresan menyusul ke posisi jari
+  S.end = () => { try { SFX.stop(); } catch (e) { } clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); if (S.cur && o.sink.done) o.sink.done(S.cur); S.cur = null; };   // v71: padatkan cat goresan ini    // ujung goresan menyusul ke posisi jari
   const rebuild = () => { SN = []; o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); if (o.sink.doneAll) o.sink.doneAll(); refresh(); };   // v73: undo/redo: padatkan sekali di akhir (dulu per goresan = baca piksel GPU berulang = lag)
   /* v73: UNDO INSTAN. Sebelum tiap goresan, salinan lapisan draf disimpan (3 goresan terakhir). Undo goresan itu = kembalikan salinan,
      tanpa menggambar ulang semua goresan (dulu ~0,3-0,5 dtk dengan banyak goresan = lag). Lebih jauh dari itu: gambar ulang seperti dulu. */
@@ -526,6 +560,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
       tile(svg(S.tool, 26), 'Alat', () => toggle('tool'));
       tile('<span class="gx-sw" style="background:' + S.color + '"></span>', 'Warna', () => toggle('color'));
       tile(svg('near', 26), S.dlock ? 'Jarak 🔒' : 'Jarak', () => toggle('dist'));
+      tile('<span style="font-size:24px;line-height:26px">' + (SFX.on ? '🔊' : '🔇') + '</span>', SFX.on ? 'Suara on' : 'Suara off', () => { SFX.set(!SFX.on); say(SFX.on ? 'Efek suara nyala' : 'Efek suara mati'); build(); });
       const G = o.guide;
       if (G) { tile(svg('pic', 26), 'Panduan', () => G.press()); if (G.has()) tile(svg('eye', 26), G.seen() ? 'Sembunyikan' : 'Tampilkan', () => { G.eye(); build(); }); }
       panel.append(g); return;
