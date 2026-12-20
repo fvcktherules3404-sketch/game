@@ -8,8 +8,8 @@
 // Konvensi yaw sama dengan game: maju = (sin yaw, -cos yaw), kanan = (cos yaw, sin yaw).
 export const MOVES = {
   analog: { title: 'Analog', sub: 'Joystick di layar untuk jalan, geser layar untuk menoleh.' },
-  hp: { title: 'Gerak HP', sub: 'Giroskop + deteksi langkah: putar HP untuk menoleh, melangkah sungguhan untuk maju, mundur, dan geser. Tanpa kamera, semua HP.' },
-  ar: { title: 'Gerak HP Presisi (AR)', sub: 'Pakai kamera (ARCore): jarak & arah langkah dilacak persis. Hanya HP Android yang mendukung.' } };
+  hp: { title: 'Gerak HP', sub: 'Putar HP untuk menoleh & membidik (giroskop). Maju, mundur, kiri, kanan pakai analog seperti biasa. Tanpa kamera, semua HP.' },
+  ar: { title: 'Gerak HP Presisi (AR)', sub: 'Pakai kamera (ARCore): menoleh & jalan sungguhan dilacak persis, analog tetap bisa. Hanya HP Android yang mendukung.' } };
 export const isHP = k => k === 'hp' || k === 'ar';
 const KEY = 'fvck.move';
 export const savedMove = () => { try { const v = localStorage.getItem(KEY); return isHP(v) ? v : 'analog'; } catch { return 'analog'; } };
@@ -22,7 +22,7 @@ export const saveGain = g => { if (!GAINS.includes(g)) return; gainV = g; try { 
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
-  const M = { kind: null, running: false, starting: false };
+  const M = { kind: null, running: false, starting: false, steps: false };
   let yaw0 = null, last = null, pitch = 0, acc = { dyaw: 0, fwd: 0, right: 0 }, onEnd = null;
   // ---------- AR ----------
   let session = null, proxy = null, rig = null, Pinv = null, origRender = null;
@@ -129,7 +129,8 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
     try { if (DOE && DOE.requestPermission && (await DOE.requestPermission()) !== 'granted') return false; } catch { return false; }
     try { if (DME && DME.requestPermission) await DME.requestPermission(); } catch { }
     if (!DOE) return false;
-    devYaw = null; R = null; grav = null; vE = vN = 0; tMot = 0; stepQ = { f: 0, r: 0 }; pHist = []; pend = null; walkUntil = 0; vf = 0; phase = 0; dirHold = lastVote = 'f'; gBase = 9.81; addEventListener('deviceorientation', onOri); addEventListener('devicemotion', onMot); return true;
+    /* v72: mode 'hp' = giroskop untuk menoleh saja; maju/mundur/geser pakai analog. Deteksi langkah (M.steps) dimatikan bawaan. */
+    devYaw = null; R = null; grav = null; vE = vN = 0; tMot = 0; stepQ = { f: 0, r: 0 }; pHist = []; pend = null; walkUntil = 0; vf = 0; phase = 0; dirHold = lastVote = 'f'; gBase = 9.81; addEventListener('deviceorientation', onOri); if (M.steps) addEventListener('devicemotion', onMot); return true;
   }
   const stopSensor = () => { removeEventListener('deviceorientation', onOri); removeEventListener('devicemotion', onMot); };
 

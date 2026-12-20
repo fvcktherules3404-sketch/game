@@ -4,13 +4,13 @@ import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
 import { createWall } from './wall.js?v=5';
-import { createTryOn } from './tryon.js?v=33';
-import { createExt } from './outdoor.js?v=62';
+import { createTryOn } from './tryon.js?v=34';
+import { createExt } from './outdoor.js?v=63';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
-import { createMP } from './mp.js?v=3';
+import { createMP } from './mp.js?v=4';
 import { createMusic } from './music.js?v=3';
-import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=4';
+import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
 import { createChat } from './chat.js?v=2';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
@@ -616,7 +616,7 @@ async function setMove(k) {
 const movePop = document.createElement('div'); movePop.id = 'movePop'; movePop.hidden = true; document.body.appendChild(movePop);
 function drawMovePop() {
   movePop.innerHTML = '<div class="mp-h">cara gerak</div>' + Object.keys(MOVES).map(k => `<button class="mp-c${moveMode === k ? ' on' : ''}" data-m="${k}"><b>${MOVES[k].title}</b><small>${MOVES[k].sub}</small></button>`).join('')
-    + '<div class="mp-h">jarak per langkah</div><div class="mp-g">' + GAINS.map(g => `<button class="mp-gb${savedGain() === g ? ' on' : ''}" data-g="${g}">${g}×</button>`).join('') + '</div><small class="mp-n">1× = sama dengan jalan sungguhan. Makin besar = makin jauh tiap langkah.</small>';
+    + '<div class="mp-h">jarak per langkah (AR)</div><div class="mp-g">' + GAINS.map(g => `<button class="mp-gb${savedGain() === g ? ' on' : ''}" data-g="${g}">${g}×</button>`).join('') + '</div><small class="mp-n">1× = sama dengan jalan sungguhan. Makin besar = makin jauh tiap langkah.</small>';
   const b = $('#bMove'); if (b) b.classList.toggle('on', isHP(moveMode));
 }
 movePop.addEventListener('click', async e => { const g = e.target.closest('[data-g]'); if (g) { e.stopPropagation(); saveGain(+g.dataset.g); drawMovePop(); toast('Jarak per langkah: ' + g.dataset.g + '×'); return; } const c = e.target.closest('[data-m]'); if (!c) return; const k = c.dataset.m; await setMove(k); movePop.hidden = true; toast(isHP(k) && !isHP(moveMode) ? 'Gerak HP tidak tersedia di HP ini' : 'Cara gerak: ' + MOVES[moveMode].title); });
