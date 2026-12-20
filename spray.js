@@ -63,8 +63,8 @@ export const distK = t => { t = t || 1.5; const k = t <= 1.5 ? t / 1.5 : t <= 2.
 export const distA = dk => dk <= 1.77 ? 1 : Math.max(.1, Math.pow(dk / 1.77, -3.6));   // pekat sampai ~2,4 m; 3 m ~90%; 3,6 m ~70%; lebih jauh makin pudar (sekali sapu)
 /* v63: KAMERA saat melukis. 'ikuti' = seperti kepala di VR: kaleng/jari di tepi layar -> kamera ikut berputar ke arah itu, cat keluar hanya bila
    sinar kena tembok. 'tetap' = kamera diam menghadap arah semula walau kaleng di ujung layar. */
-export const CMODES = { ikuti: { name: 'Ikuti', title: 'Ikuti (VR)', sub: 'Tengah kamera selalu di kuas, seperti kaleng di VR. Geser jari = kuas bergerak di tembok, kamera ikut menoleh dengan halus.' },
-  tetap: { name: 'Tetap', title: 'Tetap', sub: 'Kamera diam menghadap arah semula, walau kaleng di ujung layar.' } };
+export const CMODES = { tetap: { name: 'Tetap', title: 'Tetap', sub: 'Kamera diam menghadap arah semula, walau kaleng di ujung layar.' },
+  ikuti: { name: 'Ikuti', title: 'Ikuti (VR)', sub: 'Tengah kamera selalu di kuas, seperti kaleng di VR. Geser jari = kuas bergerak di tembok, kamera ikut menoleh dengan halus.' } };
 export function followRate(nx, ny) {   // posisi jari di layar (-1..1, kanan/atas = +) -> laju putar kamera [yaw, pitch] rad/dtk; hanya titik tengah = diam
   const f = (v, dz, max) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * Math.pow(t, 1.35) * max; };   // v63: mulai berputar halus begitu kaleng keluar dari tengah (bukan hanya di tepi), makin ke tepi makin cepat
   return [f(nx, .16, 1.7), f(ny, .24, 1)];
