@@ -27,7 +27,7 @@ export function createGuide(o) {
     mesh.position.set(sf.ox + sf.ux * s + sf.nx * .06, y, sf.oz + sf.uz * s + sf.nz * .06);
     mesh.rotation.y = Math.atan2(sf.nx, sf.nz); mesh.scale.set(w, w * ar, 1);
   }
-  function resize(v) { w = clamp(v, .2, 6); place(); if (sizeIn) { sizeIn.value = Math.round(w * 100); sizeOut.textContent = Math.round(w * 100) + ' cm'; } }
+  function resize(v) { w = clamp(v, .2, 100); place(); if (sizeIn) { if (w * 100 > +sizeIn.max) sizeIn.max = Math.ceil(w * 100); sizeIn.value = Math.round(w * 100); sizeOut.textContent = w >= 10 ? w.toFixed(1) + ' m' : Math.round(w * 100) + ' cm'; } }
   function row(label, min, max, val, fmt, set) {
     const r = mk('div', 'gx-row'), inp = mk('input'), out = mk('output', '', fmt(val));
     inp.type = 'range'; inp.min = min; inp.max = max; inp.step = 1; inp.value = val; inp.oninput = () => { set(+inp.value); out.textContent = fmt(+inp.value); };
@@ -37,7 +37,7 @@ export function createGuide(o) {
     box.textContent = '';
     box.append(mk('div', 'gd-note', '*gambar hanya untuk panduan, tidak ikut tersimpan'));
     row('Opasitas', 1, 50, Math.round(alpha * 100), v => v + '%', v => { alpha = v / 100; if (mesh) mesh.material.opacity = alpha; });
-    [sizeIn, sizeOut] = row('Ukuran', 20, 600, Math.round(w * 100), v => v + ' cm', v => { w = v / 100; place(); });
+    [sizeIn, sizeOut] = row('Ukuran', 20, Math.max(3000, Math.ceil(w * 100)), Math.round(w * 100), v => v >= 1000 ? (v / 100).toFixed(1) + ' m' : v + ' cm', v => { w = v / 100; place(); });   // v72: panduan boleh lebih besar dari tembok (dulu maks 6 m)
     const act = mk('div', 'gd-act'); act.append(mk('button', 'gx-b', 'Ganti gambar', () => file.click()), mk('button', 'gx-b', 'Selesai', () => setEdit(false))); box.append(act);
   }
   function setEdit(on) {
