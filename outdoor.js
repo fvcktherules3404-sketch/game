@@ -262,7 +262,7 @@ export function createExt(c) {
         reset() { draft.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); t.dirty = true; }); },
         begin(stk) { if (TOOLS[stk.tool].kind !== 'spray') draft.forEach((t, i) => { const b = snaps[i] && snaps[i].width === t.cw ? snaps[i] : (snaps[i] = mkCv(t.cw, t.ch)), g = b.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); g.drawImage(t.cv, 0, 0); }); },   // salinan draf sebelum goresan (alat jalur digambar ulang utuh tiap gerak = opasitas rata)
         seg(stk, from) {
-          const spray = TOOLS[stk.tool].kind === 'spray', m = stk.size * 1.3 + 4; let a = 1e9, b = -1e9; const lo = spray ? from : 0; for (let i = lo; i < stk.pts.length; i++) { const x = stk.pts[i][0]; if (x < a) a = x; if (x > b) b = x; }
+          const spray = TOOLS[stk.tool].kind === 'spray', m = stk.size * 3 + 4; let a = 1e9, b = -1e9; const lo = spray ? from : 0; for (let i = lo; i < stk.pts.length; i++) { const x = stk.pts[i][0]; if (x < a) a = x; if (x > b) b = x; }
           draft.forEach((t, i) => { if (b < t.wx0 - m || a > t.wx0 + t.ww + m) return;
             if (spray) tileDraw(t, g => drawStroke(g, stk, from));
             else { const g = t.ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); if (snaps[i]) g.drawImage(snaps[i], 0, 0); tileDraw(t, g2 => drawStroke(g2, stk, 0)); } });

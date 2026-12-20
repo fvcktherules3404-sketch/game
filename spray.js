@@ -24,11 +24,26 @@ const CM = PPM / 100, TIER = {
   lapis: { hard: .2, core: 1, gap: .25, sw: .35, drip: Infinity, layer: 1 }, titik: { hard: 1, core: 1, gap: .35, sw: .4, drip: Infinity, dots: 1 },
   hair: { hard: .92, core: 1, gap: .07, sw: .2, drip: 2200 }, thin: { hard: .85, core: 1, gap: .08, sw: .3, drip: 1500 }, mid: { hard: .72, core: 1, gap: .08, sw: .35, drip: 950 },
   fat: { hard: .5, core: .95, gap: .08, sw: .35, drip: 600 }, soft: { hard: .28, core: .9, gap: .08, sw: .35, drip: 600 }, smooth: { hard: .38, core: .95, gap: .07, sw: .3, drip: 700 },
-  vortex: { hard: 0, core: .55, gap: .06, sw: .75, drip: 500, fd: 0, near: 1 }, fan: { hard: 0, core: .6, gap: .06, sw: .6, drip: 600, fd: 0, near: 1 }, haze: { hard: 0, core: .4, gap: .05, sw: .75, drip: 450, fd: 0, near: 1 } };
+  vortex: { hard: 0, core: .55, gap: .06, sw: .75, drip: 500, fd: 0, near: 1 }, fan: { hard: 0, core: .6, gap: .06, sw: .6, drip: 600, fd: 0, near: 1 }, haze: { hard: 0, core: .4, gap: .05, sw: .75, drip: 450, fd: 0, near: 1 },
+  /* v62: gaya semprot baru (fx = cara stempel digambar, lihat fxStamp) */
+  cipr: { hard: .55, core: 1, gap: .08, sw: .35, drip: 800, fx: 'cipr', box: 1.15 },
+  pipihD: { hard: .7, core: 1, gap: .05, sw: .3, drip: 900, fx: 'flat', ang: 0, ratio: .28 }, pipihT: { hard: .7, core: 1, gap: .05, sw: .3, drip: 900, fx: 'flat', ang: Math.PI / 2, ratio: .28 },
+  pipihM: { hard: .7, core: 1, gap: .05, sw: .3, drip: 900, fx: 'flat', ang: -Math.PI / 4, ratio: .28 },
+  neon: { hard: .85, core: 1, gap: .07, sw: .3, drip: Infinity, fx: 'neon', box: 1.3 },
+  pasir: { hard: 1, core: 1, gap: .3, sw: .4, drip: Infinity, fx: 'grain' }, sekarat: { hard: .6, core: 1, gap: .22, sw: .4, drip: 1200, fx: 'sput', box: 1.15 },
+  banjir: { hard: .55, core: 1, gap: .08, sw: .35, drip: 260, dr: 1.9, dsp: 1.6 },
+  marker: { hard: 1, core: 1, gap: .05, sw: .25, drip: 1800 }, kilau: { hard: 1, core: 1, gap: 1.3, sw: 0, drip: Infinity, fx: 'star' },
+  pelangi: { hard: .6, core: 1, gap: .07, sw: .35, drip: 900, fx: 'rain', hs: 2.5 } };
 const cap = (grp, name, lo, hi, tier, est) => { hi = Math.min(80, Math.round(hi * 30) / 10); const min = Math.max(1.6, lo * CM), max = Math.max(min + .2, hi * CM); return Object.assign({ grp, name, lo, hi, est: !!est, min, max, def: Math.round((min + (max - min) * .4) * 10) / 10 }, TIER[tier]); };
 export const NOZ = {
   g_ultra: cap('Cap umum', 'Ultra Thin', .8, 1, 'hair'), g_thin: cap('Cap umum', 'Thin', 1.3, 3.8, 'thin'), g_medium: cap('Cap umum', 'Medium', 3.8, 7.6, 'mid'),
   g_fat: cap('Cap umum', 'Fat', 10, 12.7, 'fat'), g_xfat: cap('Cap umum', 'Extra Fat', 17.8, 20.3, 'fat'),
+  c1: cap('Cipratan (overspray)', 'Cipratan Halus', 3, 10, 'cipr', 1), c2: cap('Cipratan (overspray)', 'Cipratan', 6, 20, 'cipr', 1), c3: cap('Cipratan (overspray)', 'Cipratan Kasar', 10, 35, 'cipr', 1),
+  p1: cap('Cap pipih (kaligrafi)', 'Pipih Datar', 3, 14, 'pipihD', 1), p2: cap('Cap pipih (kaligrafi)', 'Pipih Tegak', 3, 14, 'pipihT', 1), p3: cap('Cap pipih (kaligrafi)', 'Pipih Miring', 3, 14, 'pipihM', 1),
+  n1: cap('Neon (cahaya)', 'Neon Tipis', 1, 5, 'neon', 1), n2: cap('Neon (cahaya)', 'Neon', 3, 12, 'neon', 1), n3: cap('Neon (cahaya)', 'Neon Tebal', 8, 25, 'neon', 1),
+  k1: cap('Tekstur', 'Pasir Halus', 3, 12, 'pasir', 1), k2: cap('Tekstur', 'Pasir Kasar', 8, 30, 'pasir', 1), k3: cap('Tekstur', 'Kaleng Sekarat', 4, 14, 'sekarat', 1), k4: cap('Tekstur', 'Sekarat Parah', 8, 25, 'sekarat', 1),
+  d1: cap('Lelehan', 'Banjir', 4, 15, 'banjir', 1), d2: cap('Lelehan', 'Banjir Tebal', 10, 30, 'banjir', 1),
+  x1: cap('Khusus', 'Marker Tajam', 1.5, 12, 'marker', 1), x2: cap('Khusus', 'Kilau Bintang', 4, 20, 'kilau', 1), x3: cap('Khusus', 'Pelangi', 3, 15, 'pelangi', 1), x4: cap('Khusus', 'Pelangi Tebal', 10, 30, 'pelangi', 1),
   m1: cap('Montana Level', 'L1 Ultra Skinny', .4, 1.5, 'hair'), m2: cap('Montana Level', 'L2 Fine Skinny', .6, 2.5, 'hair'), m3: cap('Montana Level', 'L3 Skinny', 1, 4, 'thin'),
   m4: cap('Montana Level', 'L4 Soft Fat', 3, 10, 'soft'), m5: cap('Montana Level', 'L5 Wide Fat', 4, 15, 'fat'), m6: cap('Montana Level', 'L6 Ultra Fat', 5, 25, 'fat'),
   j1: cap('Japan / Female caps', 'Super Skinny', .5, 2, 'hair', 1), j2: cap('Japan / Female caps', 'Skinny', 1, 4, 'thin', 1), j3: cap('Japan / Female caps', 'Smooth Fat', 3, 10, 'smooth', 1),
@@ -67,7 +82,7 @@ function sprite(color, r, hard = .5) {                           // stempel bula
   if (typeof document === 'undefined') return null; c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext && c.getContext('2d'); if (!g || !g.createRadialGradient) return null;
   const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null;
   gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.15 + .75 * hard, `rgba(${R},${G},${B},.85)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
-  g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); if (spr.size > 160) spr.clear(); spr.set(key, c); return c;
+  g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); if (spr.size > 320) spr.clear(); spr.set(key, c); return c;
 }
 const NIB = { datar: [1, 0], tegak: [0, 1] };
 function drawPath(g, s) {
@@ -87,6 +102,29 @@ function drawPath(g, s) {
   }
   s.pts.forEach(p => { if (p[2]) dot(p[0], p[1], p[3]); });
 }
+const lighten = (c, k) => { const [r, g, b] = hex2rgb(c); return rgb2hex(r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k); };
+function star(g, x, y, R, rot) { g.beginPath(); for (let k = 0; k < 8; k++) { const a = rot + k * Math.PI / 4, d = k % 2 ? R * .22 : R; g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } g.closePath(); g.fill(); }
+const dotAt = (g, x, y, z) => { g.beginPath(); g.arc(x, y, z, 0, 6.283); g.fill(); };
+/* v62: gaya semprot tambahan. true = stempel sudah digambar; false = pakai stempel biasa (mis. tanpa kanvas di Node) */
+function fxStamp(g, s, N, p, i, r, A, fa) {
+  const H = k => hash(s.seed, i, k), base = Math.min(1, A * N.core * .6 * fa);
+  switch (N.fx) {
+    case 'flat': { const sp = sprite(s.color, r, N.hard); if (!sp) return false; g.save(); g.globalAlpha = base; g.translate(p[0], p[1]); g.rotate(N.ang); g.scale(1, N.ratio); g.drawImage(sp, -r, -r, r * 2, r * 2); g.restore(); return true; }   // ujung pipih: tebal-tipis ikut arah
+    case 'neon': { const h = sprite(s.color, r * 2.2, 0), m = sprite(s.color, r, .75), c = sprite(lighten(s.color, .65), r * .45, .9); if (!h || !m || !c) return false;   // pendar lebar + warna + inti terang
+      g.globalAlpha = Math.min(1, A * .03 * fa); g.drawImage(h, p[0] - r * 2.2, p[1] - r * 2.2, r * 4.4, r * 4.4); g.globalAlpha = Math.min(1, A * .6 * fa); g.drawImage(m, p[0] - r, p[1] - r, r * 2, r * 2);
+      g.globalAlpha = Math.min(1, A * fa); g.drawImage(c, p[0] - r * .45, p[1] - r * .45, r * .9, r * .9); return true; }
+    case 'grain': { g.fillStyle = s.color; const n = 10 + Math.min(40, r * 1.2 | 0); for (let k = 0; k < n; k++) { const q = H(k) * 6.283, d = Math.sqrt(H(k + 60)) * r; g.globalAlpha = A * fa * (.35 + H(k + 180) * .65); dotAt(g, p[0] + Math.cos(q) * d, p[1] + Math.sin(q) * d, .45 + H(k + 120) * Math.max(.5, r * .045)); } return true; }   // butiran pasir
+    case 'cipr': { const sp = sprite(s.color, r, N.hard); if (!sp) return false; g.globalAlpha = base; g.drawImage(sp, p[0] - r, p[1] - r, r * 2, r * 2); g.fillStyle = s.color;   // inti + cipratan halus di luar garis
+      for (let k = 0; k < 3; k++) { if (H(k) > .45) continue; const q = H(k + 10) * 6.283, d = r * (1.05 + H(k + 20) * 1.1); g.globalAlpha = A * fa * (.5 + H(k + 40) * .5); dotAt(g, p[0] + Math.cos(q) * d, p[1] + Math.sin(q) * d, Math.max(.5, r * (.03 + H(k + 30) * .07))); } return true; }
+    case 'sput': { const v = H(1); if (v < .22) return true; const big = v > .94, rr = r * (big ? 1.35 : .55 + H(2) * .6), sp = sprite(s.color, rr, big ? .9 : N.hard); if (!sp) return false;   // kaleng hampir habis: tersendat, gumpal, putus-putus
+      g.globalAlpha = Math.min(1, A * fa * (big ? 1 : .7)); g.drawImage(sp, p[0] - rr + (H(3) - .5) * r * .4, p[1] - rr + (H(4) - .5) * r * .4, rr * 2, rr * 2); g.fillStyle = s.color; g.globalAlpha = A * fa;
+      for (let k = 0; k < 4; k++) { if (H(k + 5) > .5) continue; const q = H(k + 10) * 6.283, d = r * (.9 + H(k + 20) * 1.2); dotAt(g, p[0] + Math.cos(q) * d, p[1] + Math.sin(q) * d, Math.max(.5, r * (.04 + H(k + 30) * .1))); } return true; }
+    case 'star': { const R2 = r * (.7 + H(1) * .6), rot = H(2) * .8 - .4; g.globalAlpha = Math.min(1, A * fa); g.fillStyle = s.color; star(g, p[0], p[1], R2, rot); g.fillStyle = lighten(s.color, .75); star(g, p[0], p[1], R2 * .5, rot);   // kilau bintang 4 sudut
+      const gl = sprite('#ffffff', R2 * .35, .2); if (gl) { g.globalAlpha = .8 * fa; g.drawImage(gl, p[0] - R2 * .35, p[1] - R2 * .35, R2 * .7, R2 * .7); } return true; }
+    case 'rain': { const hue = Math.round((((s.seed % 360) + i * N.hs) % 360) / 10) * 10, sp = sprite(rgb2hex(...hsv2rgb(hue, .9, 1)), r, N.hard); if (!sp) return false; g.globalAlpha = base; g.drawImage(sp, p[0] - r, p[1] - r, r * 2, r * 2); return true; }   // warna pelangi berputar sepanjang goresan
+  }
+  return false;
+}
 export function drawStroke(g, s, from = 0) {
   const T = TOOLS[s.tool]; if (!T || !s.pts.length) return;
   if (T.kind === 'spray') {
@@ -95,6 +133,7 @@ export function drawStroke(g, s, from = 0) {
     for (let i = from; i < s.pts.length; i++) {
       const p = s.pts[i], w = p[3] == null ? 1 : p[3], fa = p[4] == null ? 1 : p[4];
       if (p[2]) { g.globalAlpha = A; g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], w, 0, 6.283); g.fill(); continue; }   // tetesan
+      if (N.fx && fxStamp(g, s, N, p, i, Math.max(.8, R * w), A, fa)) continue;
       if (N.dots) { g.globalAlpha = A * fa; g.fillStyle = s.color; g.beginPath(); for (let k = 0; k < 9; k++) { const q = hash(s.seed, i, k) * 6.283, d = Math.sqrt(hash(s.seed, i, k + 20)) * R * w, x = p[0] + Math.cos(q) * d, y = p[1] + Math.sin(q) * d, z = .6 + hash(s.seed, i, k + 50) * Math.min(3, s.size * .03); g.moveTo(x + z, y); g.arc(x, y, z, 0, 6.283); } g.fill(); continue; }
       const r = Math.max(.8, R * w), sp = sprite(s.color, r, N.near ? Math.round(Math.min(.85, N.hard + (1 - w) * .9) * 10) / 10 : Math.round(Math.max(0, Math.min(1, w < 1 ? N.hard + (1 - N.hard) * (1 - w) * .75 : N.hard / Math.sqrt(w))) * 10) / 10);   // cap nyebar: dekat (tipis) = tepi lebih tajam, jauh (lebar) = menyebar lembut
        g.globalAlpha = N.layer ? (1 - Math.pow(1 - A * .32, 1 / 3)) * fa : Math.min(1, A * N.core * .6 * fa);   // lapis: ~1/3 pekat per sapuan
@@ -141,7 +180,7 @@ export function hitSurf(sf, pos, dir) {
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 export function strokeBox(strokes, W, H) {
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
-  strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (NOZ[s.noz] && NOZ[s.noz].near ? 1.1 : .85) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
+  strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (NOZ[s.noz] && (NOZ[s.noz].box || (NOZ[s.noz].near ? 1.1 : .85)) || .85) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
   if (a > c) return null; a = Math.max(0, Math.floor(a)); b = Math.max(0, Math.floor(b)); c = Math.min(W, Math.ceil(c)); d = Math.min(H, Math.ceil(d));
   return c - a >= 2 && d - b >= 2 ? { x: a, y: b, w: c - a, h: d - b } : null;
 }
@@ -231,11 +270,11 @@ export function createSpray(o) {
     if (N.drip === Infinity) return;
     if (hold < N.drip) { if (spray && S.nb < 14) { S.nb++; c.pts.push([x, y, 0, Math.min(1.25, 1 + S.nb * .018) * S.dk, .85]); o.sink.seg(c, from); } return; }
     if (!S.drips) S.drips = [[0, 0, 1], [-.5, 900, .7], [.55, 2000, .55]].map(([dx, wait, k]) => {   // 1 aliran utama + 2 susulan yang lebih kecil
-      const py = y + R * .5; return { x: x + dx * R, y: py, y0: py, len: 0, wait: N.drip + wait, k, r: Math.max(1.2, Math.min(9, c.size * .18)) * k, r0: Math.max(1.2, Math.min(9, c.size * .18)) * k, done: false };
+      const py = y + R * .5; return { x: x + dx * R, y: py, y0: py, len: 0, wait: N.drip + wait, k, r: Math.max(1.2, Math.min(9 * (N.dr || 1), c.size * .18 * (N.dr || 1))) * k, r0: Math.max(1.2, Math.min(9 * (N.dr || 1), c.size * .18 * (N.dr || 1))) * k, done: false };
     });
     S.drips.forEach(p => {
       if (p.done || hold < p.wait) return;
-      let step = (28 + 50 * Math.exp(-p.len / 120)) * (.5 + p.k * .5) * TICK / 1000;             // deras di awal, lalu merayap
+      let step = (28 + 50 * Math.exp(-p.len / 120)) * (.5 + p.k * .5) * (N.dsp || 1) * TICK / 1000;             // deras di awal, lalu merayap
       while (step > 0 && !p.done) {
         const s = Math.min(step, Math.max(.6, p.r * .7)); step -= s; p.y = Math.min(H, p.y + s); p.len += s;
         p.r = Math.max(.9, p.r0 * (1 - .65 * Math.min(1, p.len / Math.max(1, H - p.y0))));
