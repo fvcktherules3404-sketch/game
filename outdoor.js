@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, } from './spray.js?v=44';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, } from './spray.js?v=45';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
