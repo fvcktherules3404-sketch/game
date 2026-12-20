@@ -93,7 +93,8 @@ export function hash(seed, i, k = 0) { let h = (seed ^ Math.imul(i + 1, 0x9E3779
 const spr = new Map();
 const qr = r => { r = Math.max(2, r); return r < 8 ? Math.round(r) : Math.round(Math.pow(2, Math.round(Math.log2(r) * 4) / 4)); };
 function sprite(color, r, hard = .5) {                           // stempel bulat (inti pekat, tepi memudar sesuai kekerasan), di-cache; jari-jari dikuantisasi agar cache tidak meledak
-  r = qr(r); const key = color + '|' + r + '|' + hard; let c = spr.get(key); if (c) return c;
+  r = qr(r); hard = Math.max(0, Math.min(1, +hard || 0));   // v71: dulu bisa < 0 (cap tipis + semprotan melebar) -> addColorStop error, sisa goresan tak tergambar (cat bolong, cat lama tembus)
+  const key = color + '|' + r + '|' + hard; let c = spr.get(key); if (c) return c;
   if (typeof document === 'undefined') return null; c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext && c.getContext('2d'); if (!g || !g.createRadialGradient) return null;
   const [R, G, B] = hex2rgb(color), gr = g.createRadialGradient(r, r, 0, r, r, r); if (!gr || !gr.addColorStop) return null;
   gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(.15 + .75 * hard, `rgba(${R},${G},${B},.85)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
@@ -176,6 +177,15 @@ export function demoVar(tool, v) {
   return { tool, v, color: '#f2f2ea', a: 1, size, seed: 7, pts };
 }
 export const replayStroke = (c, s) => drawStroke(c, s, 0);
+/* v71: CAT MENUTUP PENUH. Kanvas 2D menyimpan kepekatan 8-bit: titik semprot tipis (mis. 4%) yang ditumpuk berhenti bertambah
+   di ~95% (tambahan < 1/255 dibulatkan nol), jadi cat lama di belakang tetap tembus walau disemprot berulang. Setelah goresan selesai
+   (dan saat disimpan), piksel yang sudah >= 90% pekat dibuat 100%. Tepi tipis/halus (< 90%) tidak berubah; aman diulang. */
+export function solidify(g, x = 0, y = 0, w = g.canvas.width, h = g.canvas.height) {
+  x = Math.max(0, Math.floor(x)); y = Math.max(0, Math.floor(y)); w = Math.min(g.canvas.width - x, Math.ceil(w)); h = Math.min(g.canvas.height - y, Math.ceil(h)); if (w < 1 || h < 1) return;
+  let d; try { d = g.getImageData(x, y, w, h); } catch { return; } const a = d.data; let ch = false;
+  for (let i = 3; i < a.length; i += 4) if (a[i] >= 230 && a[i] < 255) { a[i] = 255; ch = true; }
+  if (ch) g.putImageData(d, x, y);
+}
 // ---- sinar kamera -> bidang tembok ----
 export function camDir(yaw, pitch) { const cp = Math.cos(pitch); return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp]; }
 // kebalikan rayDir: titik dunia -> posisi layar [nx, ny] (-1..1); null bila di belakang kamera. Dipakai agar kuas tetap di titik tembok saat kamera berputar.
@@ -210,7 +220,7 @@ async function toBlob(strokes, box) {                   // render ulang goresan 
   let sc = 1;
   for (let i = 0; i < 6; i++) {
     const cv = document.createElement('canvas'); cv.width = Math.max(2, Math.round(box.w * sc)); cv.height = Math.max(2, Math.round(box.h * sc)); const g = cv.getContext('2d');
-    g.setTransform(sc, 0, 0, sc, -box.x * sc, -box.y * sc); strokes.forEach(s => drawStroke(g, s, 0));
+    g.setTransform(sc, 0, 0, sc, -box.x * sc, -box.y * sc); strokes.forEach(s => drawStroke(g, s, 0)); solidify(g);
     const b = await new Promise(r => cv.toBlob(r, 'image/png')); if (b && b.size <= 340000) return b; sc *= .72;
   }
   throw new Error('Gambar terlalu besar, kurangi goresan.');
@@ -336,8 +346,8 @@ export function createSpray(o) {
     chase();                                               // stabilizer: titik tertinggal di jejak jari (bukan memotong lurus ke jari)
     S.v = S.v * .6 + Math.hypot(q[0] - prev[0], q[1] - prev[1]) / dt * 1000 * .4; S.vs = Math.max(0, Math.min(1, (S.v - 80) / 1020)); S.t = now;
   };
-  S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); S.cur = null; };    // ujung goresan menyusul ke posisi jari
-  const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); refresh(); };
+  S.end = () => { clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); if (S.cur && o.sink.done) o.sink.done(S.cur); S.cur = null; };   // v71: padatkan cat goresan ini    // ujung goresan menyusul ke posisi jari
+  const rebuild = () => { o.sink.reset(); S.strokes.forEach(s => { o.sink.full(s); o.sink.done && o.sink.done(s); }); refresh(); };
   S.undo = () => { S.end(); const s = S.strokes.pop(); if (s) { S.redo.push(s); rebuild(); } return !!s; };
   S.redoIt = () => { const s = S.redo.pop(); if (s) { S.strokes.push(s); rebuild(); } return !!s; };
   S.discard = () => { S.end(); S.strokes = []; S.redo = []; o.sink.reset(); refresh(); };

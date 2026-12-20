@@ -65,6 +65,7 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
   // ---------- sensor ----------
   // R = matriks orientasi HP (perangkat -> dunia: timur, utara, atas), h = arah hadap kamera belakang HP.
   let devYaw = null, head = 0, R = null, stepLast = 0, gBase = 9.81, grav = null, vE = 0, vN = 0, tMot = 0;
+  let pHist = [], pend = null, walkUntil = 0;   // v71: riwayat kemiringan (tolak 'langkah' saat HP dimiringkan) + konfirmasi jalan
   let stepQ = { f: 0, r: 0 };                                     // sisa langkah (meter, relatif arah hadap) yang dialirkan halus
   const onOri = e => {
     if (e.alpha == null || e.beta == null) return; const d = Math.PI / 180, a = e.alpha * d, b = e.beta * d, g = (e.gamma || 0) * d;
@@ -72,6 +73,7 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
     R = [cA * cG - sA * sB * sG, -cB * sA, cG * sA * sB + cA * sG, cG * sA + cA * sB * sG, cA * cB, sA * sG - cA * cG * sB, -cB * sG, sB, cB * cG];
     const x = -R[2], y = -R[5], z = -R[8];                                               // arah kamera belakang HP (timur, utara, atas)
     const h = Math.atan2(x, y); pitch = Math.asin(Math.max(-1, Math.min(1, z))); head = h;
+    const tn = performance.now(); pHist.push([tn, pitch]); while (pHist.length && tn - pHist[0][0] > 400) pHist.shift();
     if (devYaw != null) acc.dyaw += wrapA(h - devYaw); devYaw = h;
   };
   /* v70 LANGKAH (lebih presisi):
@@ -97,7 +99,18 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
     else if (phase === 1) { peak = Math.max(peak, vf); if (vf < peak * .5) { phase = 2; if (now - stepLast > 250) step(now); } }
     else if (vf < 0) phase = 0;
   };
+  /* v71: gerakan tangan (mengangkat / menurunkan / memiringkan HP saat membidik grafiti) juga menghasilkan guncangan vertikal.
+     (1) ditolak bila kemiringan HP berubah > ~8 derajat dalam 0,35 dtk terakhir; (2) jalan baru dihitung setelah 2 langkah berirama
+     (jeda 0,25-1,3 dtk): langkah pertama ditahan dulu, ikut dijalankan begitu langkah kedua datang; satu guncangan saja = tidak maju. */
   function step(now) {
+    let pMin = 9, pMax = -9; for (const [t, p] of pHist) if (now - t < 350) { if (p < pMin) pMin = p; if (p > pMax) pMax = p; }
+    if (pMax - pMin > .14) { pend = null; walkUntil = 0; stepLast = now; vE *= .3; vN *= .3; return; }
+    const d = stepCore(now);
+    if (now < walkUntil) { stepQ.f += d.f; stepQ.r += d.r; walkUntil = now + 1300; return; }
+    if (pend && now - pend.t > 250 && now - pend.t < 1300) { stepQ.f += pend.d.f + d.f; stepQ.r += pend.d.r + d.r; pend = null; walkUntil = now + 1300; return; }
+    pend = { t: now, d };
+  }
+  function stepCore(now) {
     const iv = (now - stepLast) / 1000; stepLast = now; if (iv < 2) stepIv += (Math.min(1.2, Math.max(.28, iv)) - stepIv) * .35;
     ampAvg += (Math.min(6, peak) - ampAvg) * .2;
     const len = Math.max(.5, Math.min(.78, .4 + .13 / stepIv)); flow = Math.max(.8, Math.min(2.2, len / stepIv * 1.15));
@@ -108,15 +121,15 @@ export function createMotion({ THREE, renderer, canvas, toast = () => { } }) {
     else if (lf > T) { vote = 'f'; mag = lf; }
     else vote = dirHold;                                                         // ragu-ragu: arah sebelumnya
     if (vote !== dirHold && (mag > 2 * T || vote === lastVote)) dirHold = vote; lastVote = vote;
-    if (dirHold === 'f') stepQ.f += len; else if (dirHold === 'b') stepQ.f -= len * .8; else stepQ.r += (dirHold === 'r' ? 1 : -1) * len * .7;
     vE *= .3; vN *= .3;
+    return dirHold === 'f' ? { f: len, r: 0 } : dirHold === 'b' ? { f: -len * .8, r: 0 } : { f: 0, r: (dirHold === 'r' ? 1 : -1) * len * .7 };
   }
   async function startSensor() {
     const DOE = window.DeviceOrientationEvent, DME = window.DeviceMotionEvent;
     try { if (DOE && DOE.requestPermission && (await DOE.requestPermission()) !== 'granted') return false; } catch { return false; }
     try { if (DME && DME.requestPermission) await DME.requestPermission(); } catch { }
     if (!DOE) return false;
-    devYaw = null; R = null; grav = null; vE = vN = 0; tMot = 0; stepQ = { f: 0, r: 0 }; vf = 0; phase = 0; dirHold = lastVote = 'f'; gBase = 9.81; addEventListener('deviceorientation', onOri); addEventListener('devicemotion', onMot); return true;
+    devYaw = null; R = null; grav = null; vE = vN = 0; tMot = 0; stepQ = { f: 0, r: 0 }; pHist = []; pend = null; walkUntil = 0; vf = 0; phase = 0; dirHold = lastVote = 'f'; gBase = 9.81; addEventListener('deviceorientation', onOri); addEventListener('devicemotion', onMot); return true;
   }
   const stopSensor = () => { removeEventListener('deviceorientation', onOri); removeEventListener('devicemotion', onMot); };
 

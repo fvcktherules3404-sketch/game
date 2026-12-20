@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, } from './spray.js?v=47';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=48';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -267,7 +267,9 @@ export function createExt(c) {
             if (spray) tileDraw(t, g => drawStroke(g, stk, from));
             else { const g = t.ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.cw, t.ch); if (snaps[i]) g.drawImage(snaps[i], 0, 0); tileDraw(t, g2 => drawStroke(g2, stk, 0)); } });
         },
-        full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); } };
+        full(stk) { draft.forEach(t => tileDraw(t, g => drawStroke(g, stk, 0))); },
+        done(stk) { if (stk.tool === 'hapus') return; const bx = strokeBox([stk], sf.W, sf.H); if (!bx) return;   // v71: cat menutup penuh (lihat solidify)
+          draft.forEach(t => { if (bx.x + bx.w < t.wx0 || bx.x > t.wx0 + t.ww) return; solidify(t.ctx, (bx.x - t.wx0) * k - 1, bx.y * k - 1, bx.w * k + 2, bx.h * k + 2); t.dirty = true; }); } };
       const opt = { W: sf.W, H: sf.H, wall: sf.wall, sink }, ctl = createSpray(opt), uiOpt = { closeArmed: false, onClose: () => sprayClose(), onSpray: v => sprayBtn(v) };
       ctl.cmode = c.moveMode && /^(hp|ar)$/.test(c.moveMode()) ? 'hp' : 'tetap'; ctl.onCmode = async k => k !== 'hp' || !c.motionOn || await c.motionOn();   // v68: mode grafiti mengikuti mode gerak di luar; ganti di dalam grafiti tidak mengubah mode luar
       const ui = sprayBar(ctl, uiOpt);
@@ -306,7 +308,7 @@ export function createExt(c) {
     if (k.arrowleft) sp.yaw -= dt * 2; if (k.arrowright) sp.yaw += dt * 2;
     const mv = inp.mv && sp.ctl.cmode === 'hp' ? inp.mv : null; if (mv) { sp.yaw += mv.dyaw; sp.pitch = clamp(mv.pitch, -.9, .9); }   // v68: putar HP = membidik
     const fx = Math.sin(sp.yaw), fz = -Math.cos(sp.yaw), rx = Math.cos(sp.yaw), rz = Math.sin(sp.yaw);
-    if (mv) { pl.x += fx * mv.fwd + rx * mv.right; pl.z += fz * mv.fwd + rz * mv.right; }   // melangkah sungguhan = mendekat / menjauh dari tembok
+    if (mv && sp.pid == null) { pl.x += fx * mv.fwd + rx * mv.right; pl.z += fz * mv.fwd + rz * mv.right; }   // melangkah sungguhan = mendekat / menjauh dari tembok; v71: saat menyemprot posisi dikunci (hanya membidik)
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix; const m = Math.hypot(dx, dz); if (m > 1) { dx /= m; dz /= m; }
     st.vx = approach(st.vx, dx * 3.6, m > .08 ? 9 : 13, dt); st.vz = approach(st.vz, dz * 3.6, m > .08 ? 9 : 13, dt);
     const spd = Math.hypot(st.vx, st.vz); if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
