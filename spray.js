@@ -250,7 +250,7 @@ export function createSpray(o) {
   S.setSize = v => { const T = range(); S.size = Math.max(T.min, Math.min(T.max, Math.round(v * 10) / 10)); S.sizes[sk()] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
   // v76: pengaturan jarak (TIDAK disimpan: buka/refresh halaman = kembali default). Sensitivitas: makin kecil = jauh tetap tebal, baru tipis bila jauh sekali. Kunci = semprot selalu seperti di jarak itu.
-  S.dmode = 'def'; S.dsens = .5; S.dlock = false; S.dlockT = 1.5; S.lastT = null;
+  S.dmode = 'def'; S.dsens = .3; S.dlock = false; S.dlockT = 1.5; S.lastT = null;
   S.effT = t => { if (t == null) return t; if (S.dlock) return S.dlockT; if (S.dmode === 'sens' && t > 1.5) return 1.5 + (t - 1.5) * S.dsens; return t; };
   S.dK = t => distK(S.effT(t));
   S.setWmode = k => { if (WMODES[k]) { S.wmode = k; S.dk = S.dk0 = 1; S.save(); } };
@@ -453,6 +453,11 @@ export const GX_CSS = `body.gxon .hud-top{display:none!important}
 .gx-h.gx-h2{margin-top:16px}
 .gx-spr{position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 74px);width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,255,255,.9);background:#e5252a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:800 12px/1 system-ui,sans-serif;letter-spacing:.06em;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
 .gx .gx-spr{background:#e5252a!important;color:#fff!important;text-transform:uppercase!important;border:2px solid rgba(255,255,255,.9)!important;padding:0!important;min-height:0!important}.gx .gx-spr.on{background:#b5161b!important}
+.gx .gx-row input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#f3efe6 var(--p,50%),rgba(255,255,255,.16) var(--p,50%))}.gx .gx-row input[type=range]::-webkit-slider-thumb{width:24px;height:24px;margin-top:-9px;border:3px solid #1d2230;box-shadow:0 0 0 2px #f3efe6,0 3px 10px rgba(0,0,0,.45)}.gx .gx-row input[type=range]::-moz-range-progress{height:6px;border-radius:6px;background:#f3efe6}.gx .gx-row input[type=range]::-moz-range-track{height:6px}
+.gx .gx-lock{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 14px!important;margin:4px 0 6px;border-radius:16px;border:1px solid rgba(255,255,255,.14)!important;background:rgba(255,255,255,.05)!important;color:#fff!important;text-align:left;min-height:0!important}.gx .gx-lock.on{border-color:#e5252a!important;background:rgba(229,37,42,.14)!important}
+.gx-lk-t{display:flex;flex-direction:column;gap:3px}.gx-lk-t b{font-size:15px}.gx-lk-t small{font-size:11px;opacity:.7;letter-spacing:.03em}.gx-lock.on .gx-lk-t small{opacity:1;color:#ff8f8f}
+.gx-tg{position:relative;flex:none;width:74px;height:36px;border-radius:999px;background:rgba(255,255,255,.18);transition:background .2s}.gx-tg i{position:absolute;top:3px;left:3px;width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4);transition:left .2s}.gx-tg em{position:absolute;top:0;right:10px;line-height:36px;font:800 12px/36px system-ui,sans-serif;font-style:normal;opacity:.85}
+.gx-lock.on .gx-tg{background:#e5252a}.gx-lock.on .gx-tg i{left:41px}.gx-lock.on .gx-tg em{right:auto;left:10px;opacity:1}
 .gx-ht{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);display:flex;flex-direction:column;gap:8px;pointer-events:auto}.gx-ht[hidden]{display:none}.gx .gx-hb{width:50px;height:50px;border-radius:50%;border:1px solid rgba(255,255,255,.25)!important;background:rgba(27,32,44,.78)!important;color:#fff!important;display:flex;align-items:center;justify-content:center;padding:0!important;min-height:0!important;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;-webkit-user-select:none;user-select:none;backdrop-filter:blur(8px)}.gx .gx-hb.rs{width:42px;height:42px;align-self:center;background:rgba(243,239,230,.92)!important;color:#111!important}.gx .gx-hb.on{background:#e5252a!important;transform:scale(.93)}
 .gx-spr small{text-transform:none;font-weight:600;font-size:10px;opacity:.8;letter-spacing:0}.gx-spr.on{background:#b5161b;transform:scale(.93)}.gx-spr[hidden],.gx-aim[hidden]{display:none}
 .gx-aim{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);pointer-events:none}.gx-aim:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff}`;
@@ -494,7 +499,7 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
   function toggle(n) { open = open === n ? null : n; build(); drawTop(); }
   function slider(label, icon, min, max, step, val, fmt, set) {
     const r = mk('div', 'gx-row'), lb = mk('label', '', (icon ? svg(icon, 16) : '') + label), inp = document.createElement('input'), out = mk('output', '', fmt(val));
-    inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = val; inp.oninput = () => { const v = Number(inp.value); set(v); out.textContent = fmt(v); }; r.append(lb, inp, out); return r;
+    inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = val; const fill = () => inp.style.setProperty('--p', ((Number(inp.value) - min) / ((max - min) || 1) * 100).toFixed(1) + '%'); fill(); inp.oninput = () => { const v = Number(inp.value); set(v); out.textContent = fmt(v); fill(); }; r.append(lb, inp, out); return r;
   }
   function build() {
     panel.textContent = ''; panel.hidden = !open; if (!open) return;
@@ -509,10 +514,10 @@ export function sprayBar(S, o) {                         // o: {onPaste, onClose
       const g = mk('div', 'gx-wms'); panel.append(mk('div', 'gx-h', 'Jarak semprot'), g);
       [['def', 'Default', 'Seperti biasa: dekat = tipis tajam, jauh = lebar & makin pudar.'], ['sens', 'Sensitivitas jarak', 'Jauh tetap tebal, baru tipis kalau jauh sekali. Atur seberapa peka di bawah.']].forEach(([k, n, sub]) =>
         g.append(mk('button', 'gx-wm' + (S.dmode === k ? ' on' : ''), '<i>' + svg('near', 20) + '</i><b>' + n + '</b><small>' + sub + '</small>', () => { S.dmode = k; say('Jarak: ' + n); build(); })));
-      if (S.dmode === 'sens') panel.append(slider('Sensitivitas', '', 10, 100, 5, Math.round(S.dsens * 100), v => v + '%', v => { S.dsens = v / 100; }), mk('div', 'gx-note', '100% = sama dengan default. Makin kecil = harus makin jauh baru semprotan tipis.'));
-      const lk = mk('div', 'gx-row'), lb = mk('label', '', 'Kunci jarak'), tg = mk('button', 'gx-b' + (S.dlock ? ' on' : ''), S.dlock ? 'ON' : 'OFF', () => { S.dlock = !S.dlock; if (S.dlock && S.lastT) S.dlockT = Math.round(Math.max(.3, Math.min(5, S.lastT)) * 10) / 10; say(S.dlock ? 'Jarak dikunci ' + S.dlockT.toFixed(1) + ' m' : 'Kunci jarak mati'); build(); drawTop(); });
-      tg.style.minWidth = '64px'; if (S.dlock) { tg.style.setProperty('background', '#e5252a', 'important'); tg.style.setProperty('color', '#fff', 'important'); } lk.append(lb, tg); panel.append(mk('div', 'gx-h gx-h2', 'Kunci jarak'), lk);
-      if (S.dlock) panel.append(slider('Dikunci di', '', .3, 5, .1, S.dlockT, v => Number(v).toFixed(1) + ' m', v => { S.dlockT = v; }));
+      if (S.dmode === 'sens') panel.append(slider('Sensitivitas', '', 0, 100, 5, Math.round(S.dsens * 100), v => v + '%', v => { S.dsens = v / 100; }), mk('div', 'gx-note', '100% = sama dengan default. Makin kecil = dari jauh semprotan tetap kecil & tebal (0% = jarak tak berpengaruh).'));
+      const lk = mk('button', 'gx-lock' + (S.dlock ? ' on' : ''), '<span class="gx-lk-t"><b>Kunci jarak</b><small>' + (S.dlock ? 'AKTIF · dikunci ' + S.dlockT.toFixed(1) + ' m' : 'MATI · ketuk untuk menyalakan') + '</small></span><span class="gx-tg"><i></i><em>' + (S.dlock ? 'ON' : 'OFF') + '</em></span>', () => { S.dlock = !S.dlock; if (S.dlock && S.lastT) S.dlockT = Math.round(Math.max(.3, Math.min(5, S.lastT)) * 10) / 10; say(S.dlock ? 'Jarak dikunci ' + S.dlockT.toFixed(1) + ' m' : 'Kunci jarak mati'); build(); drawTop(); });
+      panel.append(mk('div', 'gx-h gx-h2', 'Kunci jarak'), lk);
+      if (S.dlock) panel.append(slider('Dikunci di', '', .3, 5, .1, S.dlockT, v => Number(v).toFixed(1) + ' m', v => { S.dlockT = v; const t = lk.querySelector('small'); if (t) t.textContent = 'AKTIF · dikunci ' + Number(v).toFixed(1) + ' m'; }));
       panel.append(mk('div', 'gx-note', 'Kunci ON = semprotan selalu seperti dari jarak itu, mau maju atau mundur. Berlaku di mode Dekat. Refresh halaman = kembali default.'));
       return;
     }
