@@ -153,8 +153,6 @@ export function drawStroke(g, s, from = 0) {
       if (N.dots) { g.globalAlpha = A * fa; g.fillStyle = s.color; g.beginPath(); for (let k = 0; k < 9; k++) { const q = hash(s.seed, i, k) * 6.283, d = Math.sqrt(hash(s.seed, i, k + 20)) * R * w, x = p[0] + Math.cos(q) * d, y = p[1] + Math.sin(q) * d, z = .6 + hash(s.seed, i, k + 50) * Math.min(3, s.size * .03); g.moveTo(x + z, y); g.arc(x, y, z, 0, 6.283); } g.fill(); continue; }
       const r = Math.max(.8, R * w), sp = sprite(s.color, r, N.near ? Math.round(Math.min(.85, N.hard + (1 - w) * .9) * 10) / 10 : Math.round(Math.max(0, Math.min(1, w < 1 ? N.hard + (1 - N.hard) * (1 - w) * .75 : N.hard / Math.sqrt(w))) * 10) / 10);   // cap nyebar: dekat (tipis) = tepi lebih tajam, jauh (lebar) = menyebar lembut
        g.globalAlpha = N.layer ? (1 - Math.pow(1 - A * .32, 1 / 3)) * fa : Math.min(1, A * N.core * .6 * fa);   // lapis: ~1/3 pekat per sapuan
-      if (!N.layer && i > 0) { const q = s.pts[i - 1], dd = Math.min(Math.hypot(p[0] - q[0], p[1] - q[1]), r), rh = r * 2, mist = sprite(s.color, rh, 0);   // v74: kabut semprot tipis di sekeliling goresan -> tumpukan menyatu halus (kepadatan dinormalkan per jarak, pelan/cepat sama)
-        if (mist && dd > 0) { g.globalAlpha = Math.min(1, A * fa * (N.near ? .12 : .3) * dd / rh); g.drawImage(mist, p[0] - rh, p[1] - rh, rh * 2, rh * 2); g.globalAlpha = N.layer ? (1 - Math.pow(1 - A * .32, 1 / 3)) * fa : Math.min(1, A * N.core * .6 * fa); } }
       if (sp) g.drawImage(sp, p[0] - r, p[1] - r, r * 2, r * 2); else { g.fillStyle = s.color; g.beginPath(); g.arc(p[0], p[1], r * .85, 0, 6.283); g.fill(); }
     }
     g.globalAlpha = 1; return;
@@ -214,7 +212,7 @@ export function hitSurf(sf, pos, dir) {
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 export function strokeBox(strokes, W, H) {
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
-  strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (s.tool === 'pilox' && !(NOZ[s.noz] || {}).layer ? 1.05 : 0) + (s.size || 10) * (NOZ[s.noz] && (NOZ[s.noz].box || (NOZ[s.noz].near ? 1.1 : .85)) || .85) * (s.tool === 'pilox' && !(NOZ[s.noz] || {}).layer ? 0 : 1) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
+  strokes.forEach(s => { if (s.tool === 'hapus') return; const r0 = (s.size || 10) * (NOZ[s.noz] && (NOZ[s.noz].box || (NOZ[s.noz].near ? 1.1 : .85)) || .85) + 3; s.pts.forEach(p => { const r = s.tool === 'pilox' && !p[2] && p[3] > 1 ? r0 * p[3] : r0; a = Math.min(a, p[0] - r); b = Math.min(b, p[1] - r); c = Math.max(c, p[0] + r); d = Math.max(d, p[1] + r); }); });
   if (a > c) return null; a = Math.max(0, Math.floor(a)); b = Math.max(0, Math.floor(b)); c = Math.min(W, Math.ceil(c)); d = Math.min(H, Math.ceil(d));
   return c - a >= 2 && d - b >= 2 ? { x: a, y: b, w: c - a, h: d - b } : null;
 }
