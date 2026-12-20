@@ -10,7 +10,7 @@
 // karakter dimasukkan ke scene outdoor, gerak berinersia.
 // Antarmuka: createExt(ctx) -> {active, enter, leave, update, interact, render, afterRender, cross, resize, decorateStore, tryOn}
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
-import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK } from './spray.js?v=37';
+import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, followRate, followLimit, reliefOf } from './spray.js?v=38';
 import { createGuide } from './guide.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
@@ -116,11 +116,12 @@ export function createExt(c) {
       const gr = g.createLinearGradient(0, y, 0, y + 80); gr.addColorStop(0, on ? '#ffe9b0' : '#a9c1d6'); gr.addColorStop(1, on ? '#e0b070' : '#5d7790'); g.fillStyle = gr; g.fillRect(x, y, 84, 80); g.fillStyle = '#23272c'; g.fillRect(x + 40, y, 4, 80); g.fillRect(x, y + 38, 84, 4); } });
   const brickM = mat(0xffffff, { map: toTex(brickCv, 1, 1, true) }), plasterM = mat(0xffffff, { map: toTex(plasterCv, 1, 1, true) }), roofM = mat(0x2e2e32), capCol = 0x1f1f22;
   // tembok / gedung: kotak bertekstur bersama + tabrakan pemain + tabrakan kamera (tinggi h)
+  const wallMeshes = [];                                            // v63: mesh tembok/gedung (dicari teksturnya untuk relief cat)
   function wall(x0, z0, x1, z1, h, m = brickM, cap = true) {
-    const w = x1 - x0, d = z1 - z0, mesh = new T.Mesh(tbox(w, h, d, 2), m); mesh.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); outG.add(mesh);
+    const w = x1 - x0, d = z1 - z0, mesh = new T.Mesh(tbox(w, h, d, 2), m); mesh.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); outG.add(mesh); wallMeshes.push(mesh);
     if (cap) box(w + .1, .12, d + .1, capCol, (x0 + x1) / 2, h + .06, (z0 + z1) / 2); solidBox(x0, z0, x1, z1, h); return mesh; }
   function block(x0, z0, x1, z1, h, mats, keep) {                     // mats = [timur, barat, atap, atap, selatan, utara]; keep = sisi bertekstur khusus
-    const w = x1 - x0, d = z1 - z0, m = new T.Mesh(tbox(w, h, d, 2, keep), mats); m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); outG.add(m);
+    const w = x1 - x0, d = z1 - z0, m = new T.Mesh(tbox(w, h, d, 2, keep), mats); m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); outG.add(m); wallMeshes.push(m);
     box(w + .3, .3, d + .3, capCol, (x0 + x1) / 2, h + .15, (z0 + z1) / 2); solidBox(x0, z0, x1, z1, h); return m; }
   // etalase toko (kaca + kaos tergantung)
   const tee = (g, x, y, s, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(x - .22 * s, y); g.lineTo(x - .5 * s, y + .18 * s); g.lineTo(x - .38 * s, y + .38 * s); g.lineTo(x - .26 * s, y + .3 * s); g.lineTo(x - .26 * s, y + s); g.lineTo(x + .26 * s, y + s);
@@ -211,17 +212,42 @@ export function createExt(c) {
   const D_BASE = 128, D_DRAFT = 96;                                                                           // piksel per meter tekstur layar (tembok asli 170,7)
   let wallWarned = false; const warnWall = (m, id) => { if (wallWarned) return; wallWarned = true; c.toast(/404/.test(m) ? 'Server dinding belum punya "' + id + '" - deploy ulang Worker fvck-wall' : 'Server dinding tak terjangkau - grafiti & stiker belum terlihat pemain lain'); };
   SURFS.forEach(sf => { sf.wall = c.wallApi ? c.wallApi(sf.id) : null; sf.base = null; sf.dirty = true; sf.last = 0; if (sf.wall) { sf.wall.onChange(() => { sf.dirty = true; }); if (sf.wall.onError) sf.wall.onError(m => warnWall(m, sf.id)); } });
+  /* v63: RELIEF: cat semprot menempel di bata, bukan stiker rata. Tekstur muka tembok di bawah permukaan lukis dicari dengan sinar (pemetaan UV
+     per meter diukur langsung), lalu lapisan cat dikali pola relief tekstur itu (nat, bayang bata, pori) tepat di posisinya. */
+  const rcast = T.Raycaster ? new T.Raycaster() : null;
+  function reliefFor(sf) {
+    if (sf.rel !== undefined) return sf.rel; sf.rel = null; if (!rcast || !T.Vector3) return null;
+    try {
+      const at = (s, y) => { rcast.set(new T.Vector3(sf.ox + sf.ux * s + sf.nx * .5, y, sf.oz + sf.uz * s + sf.nz * .5), new T.Vector3(-sf.nx, 0, -sf.nz)); rcast.far = 1.2; const h = rcast.intersectObjects(wallMeshes, false)[0]; return h && h.uv && h.face ? h : null; };
+      const s0 = Math.min(1, sf.len / 3), a = at(s0, 1), b = at(s0 + 1, 1), d = at(s0, 2); if (!a || !b || !d || b.object !== a.object || d.object !== a.object) return null;
+      const mt = Array.isArray(a.object.material) ? a.object.material[a.face.materialIndex] : a.object.material, map = mt && mt.map;
+      const du = b.uv.x - a.uv.x, dv = d.uv.y - a.uv.y; if (!map || !map.image || Math.abs(b.uv.y - a.uv.y) > 1e-4 || Math.abs(d.uv.x - a.uv.x) > 1e-4 || !du || !dv) return null;
+      const rc = reliefOf(map.image); if (!rc) return null;
+      const tex = new T.CanvasTexture(rc); tex.wrapS = map.wrapS; tex.wrapT = map.wrapT; tex.repeat.copy(map.repeat); tex.offset.copy(map.offset); tex.center.copy(map.center); tex.rotation = map.rotation; tex.anisotropy = 4; tex.updateMatrix();
+      sf.rel = { tex, u0: a.uv.x - s0 * du, du, v0: a.uv.y - dv, dv };
+    } catch (e) { sf.rel = null; }
+    return sf.rel;
+  }
+  function reliefMat(o, rel, xf) {                       // MeshBasicMaterial + relief: warna cat x (1 - alfa pola relief) di UV tembok
+    const m = basic(o); if (!rel || !m) return m;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.rMap = { value: rel.tex }; sh.uniforms.rMat = { value: rel.tex.matrix }; sh.uniforms.rXf = { value: new T.Vector4(xf[0], xf[1], xf[2], xf[3]) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 rXf; uniform mat3 rMat; varying vec2 vRUv;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvRUv = (rMat * vec3(rXf.x + uv.x * rXf.y, rXf.z + uv.y * rXf.w, 1.)).xy;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rMap; varying vec2 vRUv;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1. - texture2D(rMap, vRUv).a;');
+    };
+    m.customProgramCacheKey = () => 'ftr-relief'; return m;
+  }
   function surfTiles(sf, layer) {                       // potongan <=12 m berupa bidang transparan di depan tembok (layer 0 = lukisan tersimpan, 1 = draf)
     const D = layer ? D_DRAFT : D_BASE, list = [], th = Math.atan2(sf.nx, sf.nz);
     for (let s0 = 0; s0 < sf.len - .01; s0 += 12) {
       const seg = Math.min(12, sf.len - s0), cw = Math.max(2, Math.round(seg * D)), ch = Math.max(2, Math.round(sf.h * D)), cv = mkCv(cw, ch), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4;
-      const m = new T.Mesh(new T.PlaneGeometry(seg, sf.h), basic({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - layer * 4, polygonOffsetUnits: -2 - layer * 4 })), sc = s0 + seg / 2, off = layer ? .03 : .015; m.renderOrder = 3 + layer;
+      const rel = reliefFor(sf), m = new T.Mesh(new T.PlaneGeometry(seg, sf.h), reliefMat({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - layer * 4, polygonOffsetUnits: -2 - layer * 4 }, rel, rel && [rel.u0 + s0 * rel.du, seg * rel.du, rel.v0, sf.h * rel.dv])), sc = s0 + seg / 2, off = layer ? .03 : .015; m.renderOrder = 3 + layer;
       m.rotation.y = th; m.position.set(sf.ox + sf.ux * sc + sf.nx * off, sf.h / 2, sf.oz + sf.uz * sc + sf.nz * off); outG.add(m);
       list.push({ cv, ctx: cv.getContext('2d'), tx, mesh: m, s0, seg, wx0: s0 * PPM, ww: seg * PPM, cw, ch, dirty: false });
     }
     return list;
   }
-  const freeTiles = list => (list || []).forEach(t => { if (outG.remove) outG.remove(t.mesh); if (t.mesh.geometry && t.mesh.geometry.dispose) t.mesh.geometry.dispose(); if (t.tx.dispose) t.tx.dispose(); t.cv.width = t.cv.height = 1; });
+  const freeTiles = list => (list || []).forEach(t => { if (outG.remove) outG.remove(t.mesh); if (t.mesh.geometry && t.mesh.geometry.dispose) t.mesh.geometry.dispose(); if (t.mesh.material && t.mesh.material.dispose) t.mesh.material.dispose(); if (t.tx.dispose) t.tx.dispose(); t.cv.width = t.cv.height = 1; });
   function paintSurf(sf) {
     const n = sf.wall && sf.wall.pieces ? sf.wall.pieces.length : 0;
     if (!n && !sf.base && !(sf.wall && sf.wall.live)) return;                          // belum ada lukisan: tak perlu kanvas (hemat memori)
@@ -308,8 +334,14 @@ export function createExt(c) {
     const spd = Math.hypot(st.vx, st.vz); if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .4) { const w0 = pl.walk || 0; pl.walk = w0 + dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
     pushOut(pl, solids); pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); c.getPM().g.position.set(pl.x, 0, pl.z);
-    if (spd > .1 && sp.pid != null && sp.ev) { const h = sprayHit(sp.ev); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, sp.ev.clientX, sp.ev.clientY, h.t); } }   // jalan sambil menyemprot
+    if (spd > .1 && sp.pid != null && sp.ev) sprayTrack(sp.ev);   // jalan sambil menyemprot
   }
+  /* v63: jari menyemprot -> sinar ke tembok. Kena tembok = cat keluar; lepas dari tembok = kaleng berhenti (garis tidak menyambung saat kembali). */
+  const sprayTrack = e => {
+    const h = sprayHit(e); if (!h) { if (sp.hit) { sp.ctl.end(); sp.hit = null; sp.off = true; } return; }
+    if (sp.off) { sp.off = false; sp.hit = h; sp.ctl.begin(h.px, h.py, h.t); return; }
+    sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY, h.t);
+  };
   const sprayHit = (e, sf = sp && sp.sf) => { if (!sp) return null; const r = c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : { left: 0, top: 0, width: c.cv.clientWidth, height: c.cv.clientHeight };
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
     const h = hitSurf(sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); return h && h.t < 7 ? h : null; };
@@ -579,8 +611,8 @@ export function createExt(c) {
   }
   if (c.cv && c.cv.addEventListener) {
     c.cv.addEventListener('pointerdown', e => { if (sp && !sp.closing && sp.guide && sp.guide.down(e)) return; if (sp && sp.pid == null && !sp.closing) { if (sp.ui.closePanel) sp.ui.closePanel(); const h = sp.ctl.mode === 'hand' ? null : sprayAim(e); if (h) { sp.pid = e.pointerId; sp.hit = h; sp.ev = { clientX: e.clientX, clientY: e.clientY }; sp.ctl.begin(h.px, h.py, h.t); } else sp.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (pen.active && pen.state === 'aim') pen.drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 }; });
-    c.cv.addEventListener('pointermove', e => { if (sp && sp.guide && sp.guide.move(e)) return; if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; const h = sprayHit(e); if (h) { sp.hit = h; sp.ctl.move(h.px, h.py, e.clientX, e.clientY, h.t); } } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
-    const up = e => { if (sp && sp.guide && e) sp.guide.up(e); if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { const d = pen.drag; pen.drag = null; pen.speed = swipeSpeed(d.dx, d.dy, performance.now() - d.t); shoot(); } };
+    c.cv.addEventListener('pointermove', e => { if (sp && sp.guide && sp.guide.move(e)) return; if (sp) { if (sp.look && e.pointerId === sp.look.id) { sp.yaw += (e.clientX - sp.look.x) * .006; sp.pitch = clamp(sp.pitch - (e.clientY - sp.look.y) * .004, -.9, .9); sp.look.x = e.clientX; sp.look.y = e.clientY; return; } if (e.pointerId === sp.pid) { sp.ev = { clientX: e.clientX, clientY: e.clientY }; sprayTrack(sp.ev); } return; } if (!pen.active || pen.state !== 'aim' || !pen.drag) return; const d = pen.drag; d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; if (Math.hypot(d.dx, d.dy) < 10) d.t = performance.now(); const s = swipeAim(d.dx, d.dy); pen.aim = s.aim; pen.power = s.power; });
+    const up = e => { if (sp && sp.guide && e) sp.guide.up(e); if (sp) { if (sp.look && e && e.pointerId === sp.look.id) sp.look = null; if (e && e.pointerId === sp.pid) { sp.pid = null; sp.hit = null; sp.off = false; sp.ctl.end(); sp.uiOpt.closeArmed = false; } return; } if (pen.active && pen.state === 'aim' && pen.drag) { const d = pen.drag; pen.drag = null; pen.speed = swipeSpeed(d.dx, d.dy, performance.now() - d.t); shoot(); } };
     c.cv.addEventListener('pointerup', up); c.cv.addEventListener('pointercancel', up);
   }
   // ---------- antarmuka ke game.js ----------
@@ -645,9 +677,16 @@ export function createExt(c) {
     if (c.tryOn && c.tryOn.active) { PM.g.visible = true; blob.visible = false; c.tryOn.update(); c.renderer.clear(); c.renderer.render(scene, cam); return; }
     if (pen.active) { blob.visible = false; PM.g.visible = false; cam.position.set(F.cx, 1.6, F.pen - 1.1); cam.lookAt(F.cx, .8, F.mouthS + .5);   /* orang pertama */ c.renderer.clear(); c.renderer.render(scene, cam); return; }
     if (sp) {                                                                         // mode lukis: kamera mata-orang-pertama tegak lurus tembok
+      /* v63: KAMERA IKUTI (VR): saat menyemprot, kaleng/jari di tepi layar -> kamera ikut berputar ke arah itu (tengah layar = diam); mode Tetap = diam */
+      let turned = false; if (!sp.fr) sp.fr = [0, 0];
+      const fw = sp.pid != null && sp.ev && sp.ctl.cmode === 'ikuti' && sp.ctl.mode !== 'hand', r0 = fw && c.cv.getBoundingClientRect ? c.cv.getBoundingClientRect() : null;
+      const fr = r0 ? followRate((sp.ev.clientX - r0.left) / Math.max(1, r0.width) * 2 - 1, 1 - (sp.ev.clientY - r0.top) / Math.max(1, r0.height) * 2) : [0, 0];
+      fr[0] = followLimit(fr[0], sp.yaw, Math.atan2(-sp.sf.nx, sp.sf.nz)); sp.fr[0] = approach(sp.fr[0], fr[0], 7, dt); sp.fr[1] = approach(sp.fr[1], fr[1], 7, dt); if (!fw && Math.abs(sp.fr[0]) + Math.abs(sp.fr[1]) < .01) sp.fr[0] = sp.fr[1] = 0;
+      if (sp.fr[0] || sp.fr[1]) { const p0 = sp.pitch; sp.yaw += sp.fr[0] * dt; sp.pitch = clamp(sp.pitch + sp.fr[1] * dt, -.9, .9); turned = fw && (sp.fr[0] !== 0 || sp.pitch !== p0); }
       const sf = sp.sf, pc = c.getPl(), tx = pc.x, tz = pc.z, f = camDir(sp.yaw, sp.pitch);
       if (!sp.cpos) sp.cpos = { x: tx, z: tz }; else { sp.cpos.x = approach(sp.cpos.x, tx, 10, dt); sp.cpos.z = approach(sp.cpos.z, tz, 10, dt); }
       cm.yaw = sp.yaw; cm.pitch = sp.pitch; PM.g.visible = false; blob.visible = false; cam.position.set(sp.cpos.x, 1.6, sp.cpos.z); cam.lookAt(sp.cpos.x + f[0], 1.6 + f[1], sp.cpos.z + f[2]);
+      if (turned && sp.pid != null && sp.ev) sprayTrack(sp.ev);                             // kamera berputar: titik semprot ikut bergeser (cat keluar bila kena tembok)
       sp.draft.forEach(t => { if (t.dirty) { t.dirty = false; t.tx.needsUpdate = true; } });     // v62: unggah draf tiap frame (hanya potongan yang berubah; dulu maks ~30x/dtk = terasa telat)
       { const cm0 = sp.can.children[0] && sp.can.children[0].material, col = sp.ctl.tool === 'hapus' ? '#ffffff' : sp.ctl.color; if (cm0 && cm0.color && cm0.color.set && sp.canCol !== col) { cm0.color.set(col); sp.canCol = col; } }   // badan kaleng = warna cat yang dipilih
       const h = sp.hit; sp.ring.visible = !!h; const tl = sp.ctl.tool; sp.can.visible = !!h && tl === 'pilox'; Object.entries(sp.tools).forEach(([k, g]) => { g.visible = !!h && tl === k; });

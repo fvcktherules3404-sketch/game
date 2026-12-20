@@ -5,7 +5,7 @@ let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
 import { createWall } from './wall.js?v=5';
 import { createTryOn } from './tryon.js?v=32';
-import { createExt } from './outdoor.js?v=47';
+import { createExt } from './outdoor.js?v=48';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=2';
@@ -840,7 +840,7 @@ initShop(st => {
   load.querySelector('span').textContent = st === 'ok' ? `${S.products.length} produk${S.acc.length ? ' + ' + S.acc.length + ' aksesoris' : ''} siap` : st === 'error' ? 'Katalog gagal dimuat — coba muat ulang. Atau belanja di toko utama.' : 'Memuat katalog…';
 }).then(() => setCartN(cartCount()));
 setCartN(cartCount());
-if (location.search.includes('debug')) window.__g = { pl, cam, ball };
+if (location.search.includes('debug')) window.__g = { pl, cam, ball, get ext() { return ext; } };
 
 if (!renderer) { $('#bPlay').onclick = () => openCatalog('all'); setTimeout(() => { const l = $('#loadState span'); if (l && !/3D error/.test(l.textContent)) l.textContent = 'WebGL/Three.js tidak tersedia — memakai KATALOG CEPAT.'; }, 300); }
 
