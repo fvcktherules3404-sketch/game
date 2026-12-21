@@ -24,12 +24,15 @@ export const F = { x0: WORLD.L + .25, x1: STORE.x0 - .25, z0: COFFEE.zColB + .1,
 // ---- TEMBOK YANG BISA DILUKIS (semua tembok luar kecuali lapangan, rumah poster, kafe). id = id dinding di Worker (huruf kecil saja).
 // ox,oz = ujung KIRI tembok dilihat dari depan; ux,uz = arah ke kanan; nx,nz = normal ke arah penonton; W,H = piksel di server (170,67 px/m).
 const NX0 = COFFEE.xR + .125;
-/* v81: STUDIO GRAFITI di balik tembok bata area kopi (utara tembok keliling). Masuk lewat gerbang pagar kawat di antara gerobak kopi & meja.
-   Semua orang boleh masuk; melukis khusus pembeli (pesanan dp/lunas). Tembok memakai id dinamis "k-gstudio-*" (diterima Worker fvck-wall). */
-export const STUDIO = { x0: WORLD.L, x1: WORLD.L + 10, z0: WORLD.N - 7.5, z1: WORLD.N - .5, gx0: PX(297) + .1, gx1: PX(380) - .2 };
+/* v82: AREA VIP (outdoor, terbuka) di utara & timur tembok keliling, bentuk L. Masuk lewat 2 gerbang pagar kawat:
+   bagian timur tembok utara, dan bagian utara tembok timur. Semua orang boleh masuk; melukis tembok VIP & memutar lagu di DJ SET khusus pembeli
+   (pesanan dp/lunas). Tembok VIP memakai id "k-gstudio-vip-*" (Worker fvck-wall sudah mewajibkan token pembeli untuk awalan k-gstudio). */
+export const VIP = { x0: -1, x1: 34, z0: WORLD.N - 20, zb: -3, gn: [12.2, 14.8], ge: [-13.3, -10.7], gh: 2.6 };
+export const DJ = { x: VIP.x1 - 6, z: VIP.z0 + 8.6 };                                   // titik berdiri di depan panggung DJ
+const VS = VIP.x1 - VIP.x0, VE = VIP.zb - VIP.z0, VO = WORLD.R + .5;
 export const SURF = [
-  { id: 'outdoor', name: 'TEMBOK UTARA', ox: NX0, oz: WORLD.N, ux: 1, uz: 0, nx: 0, nz: 1, W: 4845, H: 785, h: 4.6 },
-  { id: 'east', name: 'TEMBOK TIMUR', ox: WORLD.R, oz: WORLD.N, ux: 0, uz: 1, nx: -1, nz: 0, W: 4342, H: 785, h: 4.6 },
+  { id: 'outdoor', name: 'TEMBOK UTARA', ox: NX0, oz: WORLD.N, ux: 1, uz: 0, nx: 0, nz: 1, W: 4845, H: 785, h: 4.6, holes: [[VIP.gn[0] - NX0, VIP.gn[1] - NX0]] },
+  { id: 'east', name: 'TEMBOK TIMUR', ox: WORLD.R, oz: WORLD.N, ux: 0, uz: 1, nx: -1, nz: 0, W: 4342, H: 785, h: 4.6, holes: [[VIP.ge[0] - WORLD.N, VIP.ge[1] - WORLD.N]] },
   { id: 'south', name: 'TEMBOK SELATAN', ox: WORLD.R, oz: WORLD.S, ux: -1, uz: 0, nx: 0, nz: -1, W: 2026, H: 785, h: 4.6 },
   { id: 'back', name: 'TEMBOK BELAKANG TOKO', ox: STORE.x1, oz: STORE.z0, ux: -1, uz: 0, nx: 0, nz: -1, W: 2733, H: 751, h: STORE.h },
   { id: 'side', name: 'TEMBOK SAMPING TOKO', ox: STORE.x1, oz: STORE.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: 2557, H: 751, h: STORE.h },
@@ -37,10 +40,14 @@ export const SURF = [
   { id: 'fieldw', name: 'TEMBOK LAPANGAN BARAT', field: 1, ox: WORLD.L, oz: WORLD.S, ux: 0, uz: -1, nx: 1, nz: 0, W: 2739, H: 785, h: 4.6 },
   { id: 'fields', name: 'TEMBOK LAPANGAN SELATAN', field: 1, ox: STORE.x0, oz: WORLD.S, ux: -1, uz: 0, nx: 0, nz: -1, W: 1403, H: 785, h: 4.6 },
   { id: 'fielde', name: 'TEMBOK LAPANGAN TIMUR', field: 1, ox: STORE.x0, oz: STORE.z0, ux: 0, uz: 1, nx: -1, nz: 0, W: 2558, H: 751, h: STORE.h },
-  // studio grafiti (khusus pembeli): utara 10 m, barat & timur 7 m
-  { id: 'k-gstudio-n', name: 'STUDIO · TEMBOK UTARA', studio: 1, ox: STUDIO.x0, oz: STUDIO.z0, ux: 1, uz: 0, nx: 0, nz: 1, W: Math.round(10 * PPM), H: 785, h: 4.6 },
-  { id: 'k-gstudio-w', name: 'STUDIO · TEMBOK BARAT', studio: 1, ox: STUDIO.x0, oz: STUDIO.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: Math.round(7 * PPM), H: 785, h: 4.6 },
-  { id: 'k-gstudio-e', name: 'STUDIO · TEMBOK TIMUR', studio: 1, ox: STUDIO.x1, oz: STUDIO.z0, ux: 0, uz: 1, nx: -1, nz: 0, W: Math.round(7 * PPM), H: 785, h: 4.6 }].map(w => ({ ...w, len: w.W / PPM }));
+  // AREA VIP (khusus pembeli untuk melukis): tiap tembok <= 24 m
+  ...[['k-gstudio-vip-n1', 'VIP · TEMBOK UTARA 1', VIP.x0, VIP.z0, 1, 0, 0, 1, VS / 2], ['k-gstudio-vip-n2', 'VIP · TEMBOK UTARA 2', VIP.x0 + VS / 2, VIP.z0, 1, 0, 0, 1, VS / 2],
+    ['k-gstudio-vip-w', 'VIP · TEMBOK BARAT', VIP.x0, WORLD.N - .5, 0, -1, 1, 0, WORLD.N - .5 - VIP.z0],
+    ['k-gstudio-vip-e1', 'VIP · TEMBOK TIMUR 1', VIP.x1, VIP.z0, 0, 1, -1, 0, VE / 2], ['k-gstudio-vip-e2', 'VIP · TEMBOK TIMUR 2', VIP.x1, VIP.z0 + VE / 2, 0, 1, -1, 0, VE / 2],
+    ['k-gstudio-vip-s', 'VIP · BALIK TEMBOK UTARA', VO, WORLD.N - .5, -1, 0, 0, -1, VO - VIP.x0, [[VO - VIP.gn[1], VO - VIP.gn[0]]]],
+    ['k-gstudio-vip-b', 'VIP · BALIK TEMBOK TIMUR', VO, VIP.zb, 0, -1, 1, 0, VIP.zb - (WORLD.N - .5), [[VIP.zb - VIP.ge[1], VIP.zb - VIP.ge[0]]]],
+    ['k-gstudio-vip-bs', 'VIP · TEMBOK SELATAN', VIP.x1, VIP.zb, -1, 0, 0, -1, VIP.x1 - VO]]
+    .map(([id, name, ox, oz, ux, uz, nx, nz, len, holes]) => ({ id, name, studio: 1, vip: 1, ox, oz, ux, uz, nx, nz, W: Math.floor(len * PPM), H: 785, h: 4.6, ...(holes ? { holes } : {}) }))].map(w => ({ ...w, len: w.W / PPM }));
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
 export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
 export const HX = 200;
@@ -53,11 +60,14 @@ export const BOUNDS = { out: [WORLD.L + .4, WORLD.N + .4, WORLD.R - .4, WORLD.S 
 // --- fungsi murni (diuji di Node) ---
 export const approach = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));      // pendekatan halus (tak bergantung fps)
 export const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-export function clampOut(p) {                                                                  // batas gerak luar: halaman utama + studio (dinding & gerbang = tabrakan biasa)
-  const bd = BOUNDS.out, inX = p.x > STUDIO.x0 + .4 && p.x < STUDIO.x1 - .4;
-  p.x = p.z < WORLD.N ? clamp(p.x, STUDIO.x0 + .4, STUDIO.x1 - .4) : clamp(p.x, bd[0], bd[2]);
-  p.z = clamp(p.z, inX || p.z < WORLD.N ? STUDIO.z0 + .4 : bd[1], bd[3]); return p; }
-export const inStudio = p => p.z < WORLD.N - .3 && p.x > STUDIO.x0 && p.x < STUDIO.x1;
+const RECTS = m => [[WORLD.L + m, WORLD.N + m, WORLD.R - m, WORLD.S - m], [VIP.x0 + m, VIP.z0 + m, VIP.x1 - m, WORLD.N + .45], [WORLD.R - .45, WORLD.N - 1, VIP.x1 - m, VIP.zb - m]];
+const RECT_P = RECTS(.4), RECT_C = RECTS(.25);
+export const inRects = (R, x, z) => R.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]);
+export function clampOut(p) {                                                                  // batas gerak luar: halaman utama + area VIP (tembok & gerbang = tabrakan biasa)
+  if (inRects(RECT_P, p.x, p.z)) return p; let bx = p.x, bz = p.z, bd = 1e9;
+  for (const r of RECT_P) { const x = clamp(p.x, r[0], r[2]), z = clamp(p.z, r[1], r[3]), d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; bx = x; bz = z; } }
+  p.x = bx; p.z = bz; return p; }
+export const inVip = p => (p.z < WORLD.N - .5 && p.z > VIP.z0 && p.x > VIP.x0 && p.x < VIP.x1) || (p.x > VO && p.x < VIP.x1 && p.z < VIP.zb && p.z > VIP.z0);
 export function inBox(boxes, x, z, m = 0) { for (const [a, b, c, d] of boxes) if (x > a - m && x < c + m && z > b - m && z < d + m) return true; return false; }
 export function inBoxH(boxes, x, y, z, m = 0) { for (const [a, b, c, d, h] of boxes) if (y < h + .25 && x > a - m && x < c + m && z > b - m && z < d + m) return true; return false; }   // kotak bertinggi h: kamera boleh lewat di atasnya
 export function stepBall(b, dt) {
@@ -162,30 +172,84 @@ export function createExt(c) {
   // ---------- pemandangan gedung kota di luar tembok ----------
   { const mats = [.3, .45, .2].map(l => mat(0xffffff, { map: toTex(winCv(l), 1, 1, true) })); let n = 0;
     const add = (cx, cz, w, d, h) => { const m = new T.Mesh(tbox(w, h, d, 16), mats[n++ % 3]); m.position.set(cx, h / 2, cz); outG.add(m); };
-    for (const north of [true, false]) { let x = W.L - 34; while (x < W.R + 34) { const w = 9 + rnd() * 12, d = 9 + rnd() * 8, h = 14 + rnd() * 34, z = north ? W.N - 8 - d / 2 - rnd() * 6 : W.S + 8 + d / 2 + rnd() * 6; add(x + w / 2, z, w, d, h); x += w + 1 + rnd() * 3; } }
-    for (const west of [true, false]) { let z = W.N - 6; while (z < W.S + 6) { const w = 9 + rnd() * 8, d = 9 + rnd() * 12, h = 14 + rnd() * 34, x = west ? W.L - 8 - w / 2 - rnd() * 6 : W.R + 8 + w / 2 + rnd() * 6; add(x, z + d / 2, w, d, h); z += d + 1 + rnd() * 3; } } }
+    for (const north of [true, false]) { let x = W.L - 34; while (x < (north ? VIP.x1 : W.R) + 34) { const w = 9 + rnd() * 12, d = 9 + rnd() * 8, h = 14 + rnd() * 34, z = north ? (x + w > VIP.x0 - 2 ? VIP.z0 - 4 : W.N - 8) - d / 2 - rnd() * 6 : W.S + 8 + d / 2 + rnd() * 6; add(x + w / 2, z, w, d, h); x += w + 1 + rnd() * 3; } }
+    for (const west of [true, false]) { let z = west ? W.N - 6 : VIP.z0 - 2; while (z < W.S + 6) { const w = 9 + rnd() * 8, d = 9 + rnd() * 12, h = 14 + rnd() * 34, x = west ? W.L - 8 - w / 2 - rnd() * 6 : (z < VIP.zb + 1 ? VIP.x1 + 4 : W.R + 8) + w / 2 + rnd() * 6; add(x, z + d / 2, w, d, h); z += d + 1 + rnd() * 3; } } }
   // ---------- tembok keliling 4,6 m ----------
   const PH = 4.6;
-  wall(W.L - .5, W.N - .5, STUDIO.gx0, W.N, PH); wall(STUDIO.gx1, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, W.S + .5, PH);
-  { const S0 = STUDIO, gw = S0.gx1 - S0.gx0, gc = (S0.gx0 + S0.gx1) / 2, gh = 2.5;                                      // ---------- STUDIO GRAFITI ----------
-    wall(W.L - .5, S0.z0 - .3, W.L, W.N - .5, PH); wall(W.L - .5, S0.z0 - .3, S0.x1 + .3, S0.z0, PH); wall(S0.x1, S0.z0, S0.x1 + .3, W.N - .5, PH);
-    { const lt = new T.Mesh(tbox(gw, PH - gh, .5, 2), brickM); lt.position.set(gc, gh + (PH - gh) / 2, W.N - .25); outG.add(lt); box(gw + .1, .12, .6, capCol, gc, PH + .06, W.N - .25); }   // ambang bata di atas gerbang
+  wall(W.L - .5, W.S, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.N, W.L, W.S, PH);
+  // layar DJ (judul lagu yang sedang diputar + antrean), digambar ulang tiap status DJ berubah
+  let djCv = null, djTx = null;
+  const fitT = (g, t, max) => { t = String(t || ''); if (g.measureText(t).width <= max) return t; while (t.length > 2 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
+  function drawDJ(s) { if (!djCv) return; const g = djCv.getContext('2d'), W2 = djCv.width, H2 = djCv.height, cur = s && s.cur, I = 'Impact,Arial Black,system-ui,sans-serif', U = '600 34px system-ui,sans-serif';
+    g.fillStyle = '#07070a'; g.fillRect(0, 0, W2, H2); const gr = g.createLinearGradient(0, 0, W2, 0); gr.addColorStop(0, '#e94fa3'); gr.addColorStop(.5, '#7b4dff'); gr.addColorStop(1, '#22d3ee');
+    g.fillStyle = gr; g.fillRect(0, 0, W2, 8); g.fillRect(0, H2 - 8, W2, 8); g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#d4b062'; g.font = '600 40px Georgia,serif'; g.fillText('DJ SET · VIP', 40, 60);
+    if (cur) { g.fillStyle = '#22d3ee'; g.font = '900 34px ' + I; g.fillText('NOW PLAYING', 40, 128); g.fillStyle = '#f3efe6'; g.font = '900 64px ' + I; g.fillText(fitT(g, cur.title, W2 - 80), 40, 200);
+      g.fillStyle = 'rgba(243,239,230,.78)'; g.font = U; g.fillText(fitT(g, 'diputar oleh ' + cur.by, W2 - 80), 40, 270);
+      g.fillText(fitT(g, s.q && s.q.length ? `Berikutnya: ${s.q[0].title}${s.q.length > 1 ? ` (+${s.q.length - 1})` : ''}` : 'Antrean kosong · pembeli bisa menambah lagu', W2 - 80), 40, 330); }
+    else { g.fillStyle = '#f3efe6'; g.font = '900 60px ' + I; g.fillText('BELUM ADA LAGU DJ', 40, 165); g.fillStyle = 'rgba(243,239,230,.78)'; g.font = U;
+      g.fillText('Area VIP mengikuti musik utama.', 40, 240); g.fillText('Pembeli bisa menambah lagu di meja DJ (tekan E).', 40, 295); }
+    djTx.needsUpdate = true; }
+  // ---------- AREA VIP (outdoor terbuka, utara & timur): 2 gerbang pagar kawat, rambu elegan, DJ SET ----------
+  { const [n0, n1] = VIP.gn, [e0, e1] = VIP.ge, VG = VIP.gh;
+    wall(W.L - .5, W.N - .5, n0, W.N, PH); wall(n1, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, e0, PH); wall(W.R, e1, W.R + .5, W.S + .5, PH);
+    wall(VIP.x0 - .5, VIP.z0 - .5, VIP.x0, W.N - .5, PH); wall(VIP.x0 - .5, VIP.z0 - .5, VIP.x1 + .5, VIP.z0, PH); wall(VIP.x1, VIP.z0, VIP.x1 + .5, VIP.zb + .5, PH); wall(VO, VIP.zb, VIP.x1, VIP.zb + .5, PH);
+    const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    const GOLD = '#d4b062', serif = 'Georgia,"Times New Roman",serif';
+    const rambuT = tex(512, 400, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.fillStyle = '#0d0d0f'; rr(g, 0, 0, W2, H2, 34); g.fill();
+      g.strokeStyle = GOLD; g.lineWidth = 8; rr(g, 16, 16, W2 - 32, H2 - 32, 24); g.stroke(); g.lineWidth = 2; rr(g, 30, 30, W2 - 60, H2 - 60, 16); g.stroke();
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = GOLD; g.font = '600 140px ' + serif; g.fillText('V I P', W2 / 2, 140);
+      g.fillRect(W2 / 2 - 120, 228, 240, 3); g.beginPath(); g.moveTo(W2 / 2, 220); g.lineTo(W2 / 2 + 9, 229.5); g.lineTo(W2 / 2, 239); g.lineTo(W2 / 2 - 9, 229.5); g.fill();
+      g.fillStyle = '#f3efe6'; g.font = '700 40px ' + serif; g.fillText('KHUSUS PEMBELI', W2 / 2, 282);
+      g.fillStyle = 'rgba(243,239,230,.72)'; g.font = 'italic 25px ' + serif; g.fillText('pengunjung dipersilakan masuk', W2 / 2, 330); });
+    const plaqT = tex(512, 180, (g, W2, H2) => { g.fillStyle = '#0d0d0f'; g.fillRect(0, 0, W2, H2); g.strokeStyle = GOLD; g.lineWidth = 6; g.strokeRect(10, 10, W2 - 20, H2 - 20);
+      g.fillStyle = GOLD; g.font = '600 96px ' + serif; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V I P', W2 / 2, H2 / 2 + 4); });
     const lnk = tex(256, 256, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.strokeStyle = '#26282b'; g.lineWidth = 3; for (let x = -H2; x < W2 + H2; x += 22) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H2, H2); g.moveTo(x, H2); g.lineTo(x + H2, 0); g.stroke(); } });
     lnk.wrapS = lnk.wrapT = T.RepeatWrapping;
-    const leafW = gw / 2 - .04, leaf = (sx) => { const g = new T.Group(), tx = lnk.clone(); tx.needsUpdate = true; tx.repeat.set(leafW / .9, gh / .9);
-      const m = new T.Mesh(new T.PlaneGeometry(leafW, gh - .1), basic({ map: tx, transparent: true, alphaTest: .2, side: T.DoubleSide })); m.position.set(sx * leafW / 2, gh / 2, 0); g.add(m);
-      box(.05, gh, .05, 0x2b2d30, sx * leafW, gh / 2, 0, g); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, gh - .03, 0, g); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, .08, 0, g);
-      g.position.set(gc - sx * gw / 2, 0, W.N - .25); g.rotation.y = sx * 1.25; outG.add(g); return g; };   // dua daun pagar kawat terbuka ke dalam studio
-    leaf(-1); leaf(1); [S0.gx0, S0.gx1].forEach(x => box(.12, gh + .1, .56, 0x2b2d30, x, (gh + .1) / 2, W.N - .25));
-    sign('STUDIO GRAFITI', 2.6, .5, gc, 3.25, W.N + .015, '#111', '#f3d34a'); sign('KHUSUS PEMBELI · SEMUA BOLEH LIHAT', 2.6, .22, gc, 2.82, W.N + .015, '#f3efe6', '#111');
-    sign('STUDIO GRAFITI', 2.6, .5, gc, 3.25, W.N - .515, '#111', '#f3d34a', outG, Math.PI);
-    const fl = tex(512, 360, (g, W2, H2) => { g.fillStyle = '#3d3f43'; g.fillRect(0, 0, W2, H2); for (let n = 0; n < 1800; n++) { const l = rnd() < .5 ? 30 : 90; g.fillStyle = `rgba(${l},${l},${l + 4},${rnd() * .25})`; g.fillRect(rnd() * W2, rnd() * H2, 2, 2); }
-      const cols = ['#f3d34a', '#e8412c', '#2fae5f', '#1f6fe0', '#f3efe6', '#e94fa3']; for (let n = 0; n < 70; n++) { g.fillStyle = cols[n % cols.length]; g.globalAlpha = .25 + rnd() * .5; const x = rnd() * W2, y = rnd() * H2, r = 1 + rnd() * 7; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + (rnd() - .5) * r * 5, y + (rnd() - .5) * r * 5, rnd() * 1.6, 0, 7); g.fill(); } } g.globalAlpha = 1; });
-    plane(S0.x1 - S0.x0, S0.z1 - S0.z0, (S0.x0 + S0.x1) / 2, .012, (S0.z0 + S0.z1) / 2, basic({ map: fl, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    plane(gw, .5, gc, .012, W.N - .25, basic({ color: 0x3d3f43, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    { const cx = S0.x1 - .7, cz = S0.z1 - .7; box(.8, .5, .6, 0x7a5a36, cx, .25, cz); solidBox(cx - .4, cz - .3, cx + .4, cz + .3);                               // peti + kaleng pilox
-      ['#e8412c', '#f3d34a', '#2fae5f', '#1f6fe0', '#111111', '#f3efe6'].forEach((col, i) => cyl(.035, .035, .2, new T.Color(col).getHex(), cx - .3 + i * .12, .6, cz + (i % 2 ? .1 : -.1), outG, 10)); }
-    sign('SEMPROT SESUKAMU · TEMPEL BIAR ABADI', 4, .3, (S0.x0 + S0.x1) / 2, 4.15, S0.z0 + .02, '#f3efe6', '#111'); } wall(W.L - .5, W.S, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.N, W.L, W.S, PH);
+    const gate = (cx, cz, ry) => { const gw = 2.6, g = new T.Group(); g.position.set(cx, 0, cz); g.rotation.y = ry; outG.add(g);
+      const lt = new T.Mesh(tbox(gw, PH - VG, .5, 2), brickM); lt.position.set(0, VG + (PH - VG) / 2, 0); g.add(lt); box(gw + .1, .12, .6, capCol, 0, PH + .06, 0, g);
+      [-1, 1].forEach(sx => box(.12, VG + .1, .56, 0x2b2d30, sx * gw / 2, (VG + .1) / 2, 0, g));
+      const leafW = gw / 2 - .04;
+      [-1, 1].forEach(sx => { const h = new T.Group(), tx = lnk.clone(); tx.needsUpdate = true; tx.repeat.set(leafW / .9, VG / .9);
+        const m = new T.Mesh(new T.PlaneGeometry(leafW, VG - .1), basic({ map: tx, transparent: true, alphaTest: .2, side: T.DoubleSide })); m.position.set(sx * leafW / 2, VG / 2, 0); h.add(m);
+        box(.05, VG, .05, 0x2b2d30, sx * leafW, VG / 2, 0, h); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, VG - .03, 0, h); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, .08, 0, h);
+        h.position.set(-sx * gw / 2, 0, 0); h.rotation.y = sx * 1.25; g.add(h); });                 // daun pagar terbuka ke dalam area VIP
+      [[.26, 0], [-.26, Math.PI]].forEach(([z, r]) => { const p = new T.Mesh(new T.PlaneGeometry(.9, .32), basic({ map: plaqT })); p.position.set(0, VG + .75, z); p.rotation.y = r; g.add(p); });
+      const rb = new T.Group(); rb.position.set(gw / 2 + .75, 0, .95); g.add(rb);                    // rambu berdiri di sisi luar gerbang
+      cyl(.035, .035, 2.4, 0x1b1b1e, 0, 1.2, -.1, rb, 10); box(.95, .75, .03, 0x0d0d0f, 0, 1.95, -.045, rb);
+      const pm = new T.Mesh(new T.PlaneGeometry(.92, .72), basic({ map: rambuT, transparent: true })); pm.position.set(0, 1.95, -.01); rb.add(pm); box(.12, .04, .12, 0x1b1b1e, 0, .02, -.1, rb);
+      return g; };
+    gate((n0 + n1) / 2, W.N - .25, 0); gate(W.R + .25, (e0 + e1) / 2, -Math.PI / 2);
+    solidBox(n1 + .75 - .1, W.N + .85, n1 + .75 + .1, W.N + 1.05); solidBox(W.R - 1.05, e1 + .65, W.R - .85, e1 + .85);
+    // lantai VIP (beton gelap berbintik) + lampu gantung
+    const vflCv = paint(256, 256, (g, W2) => { g.fillStyle = '#323338'; g.fillRect(0, 0, W2, W2); for (let n = 0; n < 1400; n++) { const l = rnd() < .5 ? 20 : 120; g.fillStyle = `rgba(${l},${l},${l + 6},${rnd() * .22})`; g.fillRect(rnd() * W2, rnd() * W2, 1 + rnd() * 2, 1 + rnd() * 2); }
+      g.fillStyle = 'rgba(212,176,98,.16)'; g.fillRect(0, 0, W2, 2); g.fillRect(0, 0, 2, W2); });
+    const vf = (x0, z0, x1, z1) => plane(x1 - x0, z1 - z0, (x0 + x1) / 2, .012, (z0 + z1) / 2, mat(0xffffff, { map: toTex(vflCv, (x1 - x0) / 3, (z1 - z0) / 3), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    vf(VIP.x0, VIP.z0, VO, W.N - .5); vf(VO, VIP.z0, VIP.x1, VIP.zb);
+    { const bulbs = []; [VIP.z0 + 4, VIP.z0 + 9, VIP.z0 + 14].forEach(z => { const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40, x = VIP.x0 + .1 + t * (VS - .2), y = 4.3 - Math.sin(Math.PI * t) * 1.1; pts.push(new T.Vector3(x, y, z)); if (i % 2) bulbs.push([x, y - .08, z]); }
+        outG.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0x151515 }))); });
+      [VIP.x1 - 3, VIP.x1 - 7, VIP.x1 - 11].forEach(x => { const pts = []; for (let i = 0; i <= 30; i++) { const t = i / 30, z = W.N - 2 + t * (VIP.zb - W.N + 1.9), y = 4.3 - Math.sin(Math.PI * t) * .8; pts.push(new T.Vector3(x, y, z)); if (i % 2) bulbs.push([x, y - .08, z]); }
+        outG.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0x151515 }))); });
+      const im = new T.InstancedMesh(new T.SphereGeometry(.07, 8, 6), basic({ color: 0xffd98a }), bulbs.length), o = new T.Object3D();
+      bulbs.forEach(([x, y, z], i) => { o.position.set(x, y, z); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.instanceMatrix.needsUpdate = true; outG.add(im); }
+    // meja tinggi lounge
+    [[6, -27], [11, -31.5], [16, -26], [6, -33.5]].forEach(([x, z]) => { cyl(.42, .42, .05, 0x111114, x, 1.08, z, outG, 20); cyl(.04, .04, 1.05, 0x8a7440, x, .54, z, outG, 8); cyl(.25, .25, .03, 0x111114, x, .015, z, outG, 16); solidBox(x - .3, z - .3, x + .3, z + .3); });
+    // ---------- DJ SET (pojok timur laut) ----------
+    const bx = DJ.x, bz = DJ.z - 5.3, sz = 4.4, s0 = bz + sz / 2;
+    box(8, .35, sz, 0x18181b, bx, .175, bz); box(8.02, .05, .03, 0xd4b062, bx, .33, s0 + .01).material = basic({ color: 0xd4b062 }); solidBox(bx - 4, bz - sz / 2, bx + 4, s0);
+    box(2.8, .95, .8, 0x111113, bx, .35 + .475, bz + 1.2); box(2.9, .05, .9, 0x2a2a2e, bx, .35 + .97, bz + 1.2);
+    const ledT = tex(512, 160, (g, W2, H2) => { const gr = g.createLinearGradient(0, 0, W2, 0); gr.addColorStop(0, '#e94fa3'); gr.addColorStop(.5, '#7b4dff'); gr.addColorStop(1, '#22d3ee'); g.fillStyle = '#08080a'; g.fillRect(0, 0, W2, H2);
+      g.fillStyle = gr; g.font = '900 92px Impact,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('DJ SET', W2 / 2, H2 / 2 + 4); });
+    const led = new T.Mesh(new T.PlaneGeometry(2.6, .8), basic({ map: ledT })); led.position.set(bx, .35 + .47, bz + 1.61); outG.add(led);
+    [-1, 1].forEach(sx => { cyl(.22, .22, .04, 0x1a1a1a, bx + sx * .8, 1.36, bz + 1.2, outG, 24); cyl(.2, .2, .012, 0x2b2b2b, bx + sx * .8, 1.385, bz + 1.2, outG, 24); });
+    box(.55, .07, .45, 0x2c2c30, bx, 1.37, bz + 1.2); [[-.15, 0], [0, 0], [.15, 0]].forEach(([dx]) => box(.04, .04, .2, 0xd4b062, bx + dx, 1.42, bz + 1.2));
+    [-1, 1].forEach(sx => { const x = bx + sx * 3.25; [0, 1].forEach(j => { box(1, 1.05, .8, 0x121214, x, .35 + .525 + j * 1.07, bz + .9);
+      cyl(.3, .3, .03, 0x2a2a2e, x, .35 + .55 + j * 1.07, bz + 1.31, outG, 20).rotation.x = Math.PI / 2; cyl(.1, .1, .04, 0x3a3a40, x, .35 + .9 + j * 1.07, bz + 1.31, outG, 12).rotation.x = Math.PI / 2; }); });
+    [-1, 1].forEach(sx => box(.18, 4.6, .18, 0x2a2b2f, bx + sx * 3.95, 2.3 + .35, bz - 1.2)); box(8.1, .22, .22, 0x2a2b2f, bx, 4.85, bz - 1.2);
+    const parC = [0xe94fa3, 0x22d3ee, 0xffd98a, 0x7b4dff, 0xe94fa3, 0x22d3ee]; parC.forEach((col, i) => { const p = cyl(.11, .14, .26, 0x111111, bx - 3 + i * 1.2, 4.6, bz - 1.05, outG, 10); p.rotation.x = .6; cyl(.1, .1, .02, col, bx - 3 + i * 1.2, 4.52, bz - .93, outG, 10).material = basic({ color: col }); });
+    djCv = mkCv(1024, 400); djTx = new T.CanvasTexture(djCv); djTx.colorSpace = T.SRGBColorSpace;
+    box(6.2, 2.6, .12, 0x0b0b0d, bx, 2.95, bz - 1.5); const scr = new T.Mesh(new T.PlaneGeometry(6, 2.34), basic({ map: djTx })); scr.position.set(bx, 2.95, bz - 1.43); outG.add(scr);
+    drawDJ(null); if (c.dj && c.dj.onState) c.dj.onState(drawDJ); }
   // ---------- TOKO (tampak luar): utara = tembok belakang + pintu, timur = tampak samping, barat = dinding lapangan ----------
   const SW = STORE.x1 - STORE.x0, SD = STORE.z1 - STORE.z0, DZ = STORE.z0, FPM = 100;
   const northFace = tex(Math.round(SW * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                      // dilihat dari utara: kiri gambar = x timur
@@ -222,7 +286,7 @@ export function createExt(c) {
     for (let i = 0; i < 5; i++) box(.5, .09, 1.9, 0xf4efe2, -1.1 + i * .55, 2.52, 0, g).rotation.x = .12; sign('KOPI', 1.4, .4, 0, 2.15, .98, '#f2e9c9', '#4a2c1c', g);
     [-.6, 0, .6].forEach(x => cyl(.07, .06, .14, 0xf4f4f0, x, 1.25, .3, g, 8)); box(.5, .4, .4, 0x888888, .85, 1.38, -.3, g); g.position.set(cx, 0, cz); outG.add(g); solidBox(cx - 1.3, cz - .85, cx + 1.3, cz + .85); }
   const stool = (x, z, col = 0x6b3b2a) => cyl(.2, .17, .46, col, x, .23, z, outG, 10);
-  { const x0 = PX(380) + .4, x1 = PX(455) + .4, z0 = PZ(252), z1 = PZ(385), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;          // meja 1,7 x 3 m
+  { const x0 = PX(380), x1 = PX(455), z0 = PZ(252), z1 = PZ(385), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;          // meja 1,7 x 3 m
     box(x1 - x0, .08, z1 - z0, 0x8a5a34, cx, .76, cz); [[x0 + .1, z0 + .1], [x1 - .1, z0 + .1], [x0 + .1, z1 - .1], [x1 - .1, z1 - .1]].forEach(([x, z]) => box(.08, .72, .08, 0x2b2b2b, x, .36, z)); solidBox(x0, z0, x1, z1);
     [cz - .8, cz + .8].forEach(z => { stool(x0 - .3, z); stool(x1 + .3, z); }); }
   { const x0 = PX(197), x1 = PX(262), z0 = PZ(372), z1 = PZ(605), cx = (x0 + x1) / 2;                             // meja panjang 1,45 x 5,2 m ("kopi area outdoor juga")
@@ -253,11 +317,13 @@ export function createExt(c) {
     return list;
   }
   const freeTiles = list => (list || []).forEach(t => { if (outG.remove) outG.remove(t.mesh); if (t.mesh.geometry && t.mesh.geometry.dispose) t.mesh.geometry.dispose(); if (t.mesh.material && t.mesh.material.dispose) t.mesh.material.dispose(); if (t.tx.dispose) t.tx.dispose(); t.cv.width = t.cv.height = 1; });
+  const holes = (sf, t) => { if (!sf.holes) return; const k = t.cw / t.seg; t.ctx.setTransform(1, 0, 0, 1, 0, 0);          // lubang gerbang: lukisan tidak menutupi celah pagar
+    sf.holes.forEach(([a, b]) => { if (b > t.s0 && a < t.s0 + t.seg) t.ctx.clearRect((a - t.s0) * k, (1 - VIP.gh / sf.h) * t.ch, (b - a) * k, t.ch); }); };
   function paintSurf(sf) {
     const n = sf.wall && sf.wall.pieces ? sf.wall.pieces.length : 0;
     if (!n && !sf.base && !(sf.wall && sf.wall.live)) return;                          // belum ada lukisan: tak perlu kanvas (hemat memori)
     if (!sf.base) sf.base = surfTiles(sf, 0);
-    sf.base.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); if (n || (sf.wall && sf.wall.live)) sf.wall.drawInto(t.ctx, t.wx0, 0, t.ww, sf.h * PPM, t.cw, t.ch); t.tx.needsUpdate = true; });
+    sf.base.forEach(t => { t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.clearRect(0, 0, t.cw, t.ch); if (n || (sf.wall && sf.wall.live)) sf.wall.drawInto(t.ctx, t.wx0, 0, t.ww, sf.h * PPM, t.cw, t.ch); holes(sf, t); t.tx.needsUpdate = true; });
   }
   // ---------- AREA STIKER: papan berdiri di tempat terbuka; stiker ditempel dengan editor stiker ----------
   const boardObjs = BOARDS.map(b => {
@@ -603,21 +669,23 @@ export function createExt(c) {
     { zn: 'house', x: HX + 6.5, z: RZ[0] + 1.6, lim: 2.2, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: sWall }) : c.toast('Editor stiker: segera') },
     { zn: 'house', x: HX + 10.4, z: RZ[0] + 1.6, lim: 1.4, t: 'PRESS E · COBA KAOS', go: () => { trk('cermin', 'rumah poster'); const PM = c.getPM(), pl = c.getPl(); const run = () => { pl.x = HX + 10.4; pl.z = -2.3; pl.ry = Math.PI; pl.moving = false; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(); else c.toast('Coba kaos belum siap'); }; ext.cross(run, { dur: 700, zoom: .03 }); } }];
   const pv = (v) => typeof v === 'function' ? v() : v;
-  /* studio: semua boleh masuk & melihat; melukis hanya akun toko yang punya pesanan dp/lunas */
+  /* area VIP: semua boleh masuk & melihat; melukis tembok VIP dan memutar lagu DJ hanya akun toko yang punya pesanan dp/lunas */
   let buyerOk = false, buyerBusy = false;
   if (c.profile && c.profile.onAuth) c.profile.onAuth(u => { buyerOk = false; if (u) c.profile.isBuyer().then(v => { buyerOk = v; }); });
-  async function studioSpray(sf) {
-    const pr = c.profile; if (buyerBusy) return; if (!pr) { c.toast('Akun toko belum siap, coba lagi'); return; }
-    if (!pr.user) { trk('studio', 'perlu login'); c.toast('Studio Grafiti khusus pembeli · login dulu di PROFIL (kiri atas)'); if (c.openProfile) c.openProfile(); return; }
-    if (!buyerOk) { buyerBusy = true; c.toast('Mengecek pesananmu…'); try { buyerOk = await pr.isBuyer(true); } finally { buyerBusy = false; } }
-    if (!buyerOk) { trk('studio', 'bukan pembeli'); c.toast('Melukis di Studio khusus pembeli (minimal sudah DP). Lihat KATALOG ya!'); return; }
-    trk('studio', 'melukis'); startSpray(sf); }
+  const vipNotice = k => c.vipNotice ? c.vipNotice(k) : c.toast('Area interaksi khusus pembeli. Login menggunakan email yang dipakai saat membeli.');
+  async function vipSpray(sf) {
+    const pr = c.profile; if (buyerBusy) return;
+    if (pr && pr.user && !buyerOk) { buyerBusy = true; c.toast('Mengecek pesananmu…'); try { buyerOk = await pr.isBuyer(true); } finally { buyerBusy = false; } }
+    if (!buyerOk) { trk('vip', pr && pr.user ? 'bukan pembeli' : 'perlu login'); vipNotice('grafiti'); return; }
+    trk('vip', 'melukis'); startSpray(sf); }
+  const openDJ = () => { trk('vip', 'dj set'); if (c.dj) c.dj.open(); else c.toast('DJ SET belum siap'); };
   const near = () => { const pl = c.getPl(); let b = null, bd = 1e9; SPOTS.forEach(s => { if ((s.zn || 'out') !== st.zone) return; let d;
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
     if (d < bd) { b = s; bd = d; } });
     if (st.zone === 'out') outHangers.forEach(h => { const d = Math.hypot(h.x - pl.x, h.z - pl.z); if (d < 1.5 && d < bd) { b = { t: 'PRESS E · ' + String(h.p.name).toUpperCase() + ' · ' + (c.rp ? c.rp(h.p.priceN) : ''), go: () => c.openProduct && c.openProduct(h.p.id) }; bd = d; } });
+    if (st.zone === 'out' && !sp) { const d = Math.hypot(DJ.x - pl.x, DJ.z - pl.z); if (d < 2.6 && d < bd) { b = { t: 'PRESS E · DJ SET' + (buyerOk ? '' : ' 🔒'), go: openDJ }; bd = d; } }
     if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { if (sf.field) return; const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
-      if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name + (sf.studio && !buyerOk ? ' 🔒' : ''), go: () => sf.studio ? studioSpray(sf) : startSpray(sf) }; bd = 4; } });
+      if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name + (sf.studio && !buyerOk ? ' 🔒' : ''), go: () => sf.studio ? vipSpray(sf) : startSpray(sf) }; bd = 4; } });
     return b; };
   // ---------- mode penalti (gawang selatan; kamera di belakang bola menghadap selatan, kanan layar = -x) ----------
   const bodyCls = (n, on) => { const l = typeof document !== 'undefined' && document.body && document.body.classList; if (l) l[on ? 'add' : 'remove'](n); };
@@ -680,7 +748,7 @@ export function createExt(c) {
   ext.leave = function () {
     if (ext.active) trk('outdoor', 'kembali ke toko');
     if (dock) { dock.style.display = 'none'; dockKey = ''; }
-    ext.active = false; bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
+    ext.active = false; if (c.dj) c.dj.setVip(false); bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
   };
   const animDoors = dt => {
@@ -706,7 +774,7 @@ export function createExt(c) {
     if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .5) { let da = Math.atan2(st.vx, st.vz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 11); }
     if (pl.moving) { const w0 = pl.walk; pl.walk += dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
-    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
+    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); if (c.dj) c.dj.setVip(inVip(pl)); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
     PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry;
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
@@ -754,7 +822,7 @@ export function createExt(c) {
     if (fpv) { const bob = pl.moving ? Math.sin(pl.walk * 2) * .03 : 0; cam.position.set(px + sy * .08, 1.62 + bob, pz - cy * .08); cam.lookAt(cam.position.x + dir[0], cam.position.y + dir[1], cam.position.z + dir[2]); st.camPos = null; }
     else {
       const home = st.zone === 'house', hy = 1.5 - (sitS ? sitS.k * .25 : 0);
-      const free = (x, y, z) => y > .3 && (home ? (y < 3.4 && x > HX + .3 && x < HX + 11.7 && z > -4.7 && z < 3.8) : (y < 40 && ((x > W.L + .25 && x < W.R - .25 && z > W.N + .25 && z < W.S - .25) || (x > STUDIO.x0 + .25 && x < STUDIO.x1 - .25 && z > STUDIO.z0 + .25 && z < W.N + .3)) && !inBoxH(tall, x, y, z, .2)));   // kamera tidak boleh masuk bangunan / tembok / keluar tembok keliling
+      const free = (x, y, z) => y > .3 && (home ? (y < 3.4 && x > HX + .3 && x < HX + 11.7 && z > -4.7 && z < 3.8) : (y < 40 && inRects(RECT_C, x, z) && !inBoxH(tall, x, y, z, .2)));   // kamera tidak boleh masuk bangunan / tembok / keluar tembok keliling
       let cx = px - dir[0] * .15, cyy = hy - dir[1] * .15, cz = pz - dir[2] * .15;                // cadangan: tepat di belakang kepala bila semua jarak terhalang
       for (let d = 3.6; d >= .3; d -= .1) { const ox = px - dir[0] * d + rgt[0] * .38, oy = hy - dir[1] * d, oz = pz - dir[2] * d + rgt[2] * .38; if (free(ox, oy, oz)) { cx = ox; cyy = oy; cz = oz; break; } }
       if (!st.camPos) st.camPos = { x: cx, y: cyy, z: cz }; else { const a = 1 - Math.exp(-dt * 12); st.camPos.x += (cx - st.camPos.x) * a; st.camPos.y += (cyy - st.camPos.y) * a; st.camPos.z += (cz - st.camPos.z) * a; }
@@ -766,6 +834,6 @@ export function createExt(c) {
   ext.resize = function () { cam.aspect = c.cv.clientWidth / Math.max(1, c.cv.clientHeight); st.baseFov = clamp(2 * Math.atan(Math.tan(75 * Math.PI / 360) / cam.aspect) * 180 / Math.PI, 62, 95); cam.fov = st.baseFov + st.fovKick; cam.updateProjectionMatrix(); };
   ext.decorateStore = () => {};
   ext.beforePhoto = () => { sky.position.copy(cam.position); blob.visible = false; };
-  ext.setZone = setZone; ext.endPen = endPen; ext.scene = scene;
+  ext.setZone = setZone; ext.drawDJ = drawDJ; ext.endPen = endPen; ext.scene = scene;
   return ext;
 }

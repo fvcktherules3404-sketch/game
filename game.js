@@ -4,13 +4,14 @@ import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
 import { createWall, wallAuth } from './wall.js?v=6';
-import { createProfile } from './profile.js?v=1';
+import { createProfile } from './profile.js?v=2';
 import { createTryOn } from './tryon.js?v=49';
-import { createExt } from './outdoor.js?v=81';
+import { createExt } from './outdoor.js?v=82';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=19';
-import { createMusic } from './music.js?v=3';
+import { createMusic } from './music.js?v=4';
+import { createDJ } from './dj.js?v=1';
 import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
 import { createChat } from './chat.js?v=2';
 const $ = s => document.querySelector(s);
@@ -800,7 +801,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, dj, vipNotice: k => dj.notice(k), tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 let mp = null, mpT = 0;
@@ -829,6 +830,8 @@ function frame(ts, xrFrame) {                          // v68: dijalankan render
     }
   }
 }
+music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
+const dj = createDJ({ music, profile: prof, show: showRaw, closePanel, esc, toast: m => toast(m), trk: (k, d) => trk(k, d), openProfile });   // DJ SET area VIP (outdoor)
 if (renderer) {
   try { buildWorld(); syncHangers(); syncAcc(); resize(); initExt(); renderer.setAnimationLoop(frame); } catch (e) { showErr(e); renderer = null; }
 }
@@ -858,7 +861,6 @@ $('#bMenu').onclick = openProfile;
 document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); if (e.target.id === 'mHow') showRaw('HOW TO PLAY', howHTML, openProfile); });
 document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); });
 $('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { trk('kasir', cartCount() ? 'checkout' : 'jalan ke kasir'); cartCount() ? openCheckout() : cashier(); };
-music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
 // chat bersama Game Store + City (Worker Cloudflare fvck-chat); panel musik & chat = tombol #bMute
 { let chat = null; try { chat = createChat({ el: $('#chatBox'), src: 'game', badge: $('#bMute') }); } catch (e) { console.warn('chat', e); }
   const pop = $('#snd'); if (pop && chat) new MutationObserver(() => chat.open(!pop.classList.contains('off'))).observe(pop, { attributes: true, attributeFilter: ['class'] }); }

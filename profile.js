@@ -79,7 +79,7 @@ export function createProfile(o = {}) {
     if (!box) return; const u = P.user;
     if (!P.ready) { box.innerHTML = `<div class="pf"><div class="pf-hero"><div class="pf-av">…</div><div><b>${P.failed ? 'Akun toko tak terjangkau' : 'Memuat akun…'}</b><small>${P.failed ? 'Periksa koneksi lalu buka profil lagi.' : 'Sebentar ya'}</small></div></div></div>`; return; }
     if (!u) {
-      box.innerHTML = `<div class="pf"><div class="pf-hero"><div class="pf-av">${PERSON}</div><div><b>Belum login</b><small>Masuk dengan akun toko fvcktherules untuk lihat riwayat beli &amp; membuka Studio Grafiti khusus pembeli.</small></div></div>
+      box.innerHTML = `<div class="pf"><div class="pf-hero"><div class="pf-av">${PERSON}</div><div><b>Belum login</b><small>Masuk dengan akun toko fvcktherules untuk lihat riwayat beli &amp; membuka interaksi Area VIP (grafiti &amp; DJ SET) khusus pembeli. Login menggunakan email yang dipakai saat membeli.</small></div></div>
         <div class="pf-tabs"><button data-pf="tab" data-v="in" class="${tab === 'in' ? 'on' : ''}">MASUK</button><button data-pf="tab" data-v="up" class="${tab === 'up' ? 'on' : ''}">DAFTAR</button></div>
         <input id="pfE" type="email" placeholder="Email" autocomplete="email"><input id="pfP" type="password" placeholder="${tab === 'up' ? 'Buat password (min. 6)' : 'Password'}" autocomplete="${tab === 'up' ? 'new-password' : 'current-password'}">
         <div class="pf-col"><button class="pf-pri" data-pf="go">${tab === 'up' ? 'DAFTAR' : 'MASUK'}</button><button class="pf-g" data-pf="google">${GOOGLE}<span>Lanjut dengan Google</span></button></div>
@@ -88,8 +88,8 @@ export function createProfile(o = {}) {
     }
     const L = P.orders, paid = L ? L.some(isPaid) : null;
     const badge = paid == null ? '<div class="pf-badge no"><i>⏳</i><div><b>Mengecek pesanan…</b></div></div>'
-      : paid ? '<div class="pf-badge ok"><i>✓</i><div><b>PEMBELI</b>Kamu bisa melukis di Studio Grafiti game (masuk lewat pagar di tembok area kopi).</div></div>'
-      : '<div class="pf-badge no"><i>🔒</i><div><b>Belum ada pesanan yang dibayar</b>Studio Grafiti boleh dikunjungi semua orang; melukis khusus pembeli (minimal DP).</div></div>';
+      : paid ? '<div class="pf-badge ok"><i>✓</i><div><b>PEMBELI</b>Kamu bisa melukis tembok & memutar lagu DJ SET di Area VIP game (masuk lewat gerbang pagar di tembok utara / timur).</div></div>'
+      : '<div class="pf-badge no"><i>🔒</i><div><b>Belum ada pesanan yang dibayar</b>Area VIP boleh dikunjungi semua orang; melukis & DJ SET khusus pembeli (minimal DP).</div></div>';
     const list = L == null ? '<div class="pf-ord"><small>Memuat riwayat…</small></div>' : !L.length ? '<div class="pf-ord"><small>Belum ada pesanan di akun ini.</small></div>'
       : L.slice(0, 30).map(x => { const s = ST[String(x.status || '').toLowerCase()] || [x.status || '-', 'no']; return `<div class="pf-ord"><div class="r"><code>${esc(x.kodePelunasan || x.orderNo || x.id.slice(0, 8))}</code><span class="pf-st ${s[1]}">${esc(s[0])}</span></div>
         <div class="r"><small>${esc(tgl(x.createdAt))}</small><small><b>${esc(rp(x.totalAkhir))}</b></small></div><p>${esc(x.produkText || '')}</p></div>`; }).join('');
