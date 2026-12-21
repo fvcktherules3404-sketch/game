@@ -24,15 +24,15 @@ export const F = { x0: WORLD.L + .25, x1: STORE.x0 - .25, z0: COFFEE.zColB + .1,
 // ---- TEMBOK YANG BISA DILUKIS (semua tembok luar kecuali lapangan, rumah poster, kafe). id = id dinding di Worker (huruf kecil saja).
 // ox,oz = ujung KIRI tembok dilihat dari depan; ux,uz = arah ke kanan; nx,nz = normal ke arah penonton; W,H = piksel di server (170,67 px/m).
 const NX0 = COFFEE.xR + .125;
-/* v82: AREA VIP (outdoor, terbuka) di utara & timur tembok keliling, bentuk L. Masuk lewat 2 gerbang pagar kawat:
-   bagian timur tembok utara, dan bagian utara tembok timur. Semua orang boleh masuk; melukis tembok VIP & memutar lagu di DJ SET khusus pembeli
+/* v83: AREA VIP (outdoor, terbuka) di utara & timur tembok keliling, bentuk L. Di pojok timur laut halaman, tembok bata diganti
+   PAGAR BESI (kawat, sama dengan pagar dekat pop-up) dengan CELAH KOSONG untuk masuk (tanpa daun pintu). Semua orang boleh masuk; melukis tembok VIP & memutar lagu di DJ SET khusus pembeli
    (pesanan dp/lunas). Tembok VIP memakai id "k-gstudio-vip-*" (Worker fvck-wall sudah mewajibkan token pembeli untuk awalan k-gstudio). */
-export const VIP = { x0: -1, x1: 34, z0: WORLD.N - 20, zb: -3, gn: [12.2, 14.8], ge: [-13.3, -10.7], gh: 2.6 };
+export const VIP = { x0: -1, x1: 34, z0: WORLD.N - 20, zb: -6.5, fx: 11.5, gap: 15.4, fz: -13.4 };   // fx..gap = pagar besi di garis tembok utara, gap..pojok = celah masuk, pojok..fz = pagar besi di garis tembok timur
 export const DJ = { x: VIP.x1 - 6, z: VIP.z0 + 8.6 };                                   // titik berdiri di depan panggung DJ
 const VS = VIP.x1 - VIP.x0, VE = VIP.zb - VIP.z0, VO = WORLD.R + .5;
 export const SURF = [
-  { id: 'outdoor', name: 'TEMBOK UTARA', ox: NX0, oz: WORLD.N, ux: 1, uz: 0, nx: 0, nz: 1, W: 4845, H: 785, h: 4.6, holes: [[VIP.gn[0] - NX0, VIP.gn[1] - NX0]] },
-  { id: 'east', name: 'TEMBOK TIMUR', ox: WORLD.R, oz: WORLD.N, ux: 0, uz: 1, nx: -1, nz: 0, W: 4342, H: 785, h: 4.6, holes: [[VIP.ge[0] - WORLD.N, VIP.ge[1] - WORLD.N]] },
+  { id: 'outdoor', name: 'TEMBOK UTARA', ox: NX0, oz: WORLD.N, ux: 1, uz: 0, nx: 0, nz: 1, W: 4845, H: 785, h: 4.6, holes: [[VIP.fx - NX0, 99, 99]] },
+  { id: 'east', name: 'TEMBOK TIMUR', ox: WORLD.R, oz: WORLD.N, ux: 0, uz: 1, nx: -1, nz: 0, W: 4342, H: 785, h: 4.6, holes: [[-1, VIP.fz - WORLD.N, 99]] },
   { id: 'south', name: 'TEMBOK SELATAN', ox: WORLD.R, oz: WORLD.S, ux: -1, uz: 0, nx: 0, nz: -1, W: 2026, H: 785, h: 4.6 },
   { id: 'back', name: 'TEMBOK BELAKANG TOKO', ox: STORE.x1, oz: STORE.z0, ux: -1, uz: 0, nx: 0, nz: -1, W: 2733, H: 751, h: STORE.h },
   { id: 'side', name: 'TEMBOK SAMPING TOKO', ox: STORE.x1, oz: STORE.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: 2557, H: 751, h: STORE.h },
@@ -44,10 +44,10 @@ export const SURF = [
   ...[['k-gstudio-vip-n1', 'VIP · TEMBOK UTARA 1', VIP.x0, VIP.z0, 1, 0, 0, 1, VS / 2], ['k-gstudio-vip-n2', 'VIP · TEMBOK UTARA 2', VIP.x0 + VS / 2, VIP.z0, 1, 0, 0, 1, VS / 2],
     ['k-gstudio-vip-w', 'VIP · TEMBOK BARAT', VIP.x0, WORLD.N - .5, 0, -1, 1, 0, WORLD.N - .5 - VIP.z0],
     ['k-gstudio-vip-e1', 'VIP · TEMBOK TIMUR 1', VIP.x1, VIP.z0, 0, 1, -1, 0, VE / 2], ['k-gstudio-vip-e2', 'VIP · TEMBOK TIMUR 2', VIP.x1, VIP.z0 + VE / 2, 0, 1, -1, 0, VE / 2],
-    ['k-gstudio-vip-s', 'VIP · BALIK TEMBOK UTARA', VO, WORLD.N - .5, -1, 0, 0, -1, VO - VIP.x0, [[VO - VIP.gn[1], VO - VIP.gn[0]]]],
-    ['k-gstudio-vip-b', 'VIP · BALIK TEMBOK TIMUR', VO, VIP.zb, 0, -1, 1, 0, VIP.zb - (WORLD.N - .5), [[VIP.zb - VIP.ge[1], VIP.zb - VIP.ge[0]]]],
+    ['k-gstudio-vip-s', 'VIP · BALIK TEMBOK UTARA', VIP.fx, WORLD.N - .5, -1, 0, 0, -1, VIP.fx - VIP.x0],
+    ['k-gstudio-vip-b', 'VIP · BALIK TEMBOK TIMUR', VO, VIP.zb, 0, -1, 1, 0, VIP.zb - VIP.fz],
     ['k-gstudio-vip-bs', 'VIP · TEMBOK SELATAN', VIP.x1, VIP.zb, -1, 0, 0, -1, VIP.x1 - VO]]
-    .map(([id, name, ox, oz, ux, uz, nx, nz, len, holes]) => ({ id, name, studio: 1, vip: 1, ox, oz, ux, uz, nx, nz, W: Math.floor(len * PPM), H: 785, h: 4.6, ...(holes ? { holes } : {}) }))].map(w => ({ ...w, len: w.W / PPM }));
+    .map(([id, name, ox, oz, ux, uz, nx, nz, len]) => ({ id, name, studio: 1, vip: 1, ox, oz, ux, uz, nx, nz, W: Math.floor(len * PPM), H: 785, h: 4.6 }))].map(w => ({ ...w, len: w.W / PPM }));
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
 export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
 export const HX = 200;
@@ -191,8 +191,8 @@ export function createExt(c) {
       g.fillText('Area VIP mengikuti musik utama.', 40, 240); g.fillText('Pembeli bisa menambah lagu di meja DJ (tekan E).', 40, 295); }
     djTx.needsUpdate = true; }
   // ---------- AREA VIP (outdoor terbuka, utara & timur): 2 gerbang pagar kawat, rambu elegan, DJ SET ----------
-  { const [n0, n1] = VIP.gn, [e0, e1] = VIP.ge, VG = VIP.gh;
-    wall(W.L - .5, W.N - .5, n0, W.N, PH); wall(n1, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, e0, PH); wall(W.R, e1, W.R + .5, W.S + .5, PH);
+  { const FZ = W.N - .25, FX = W.R + .25;
+    wall(W.L - .5, W.N - .5, VIP.fx, W.N, PH); wall(W.R, VIP.fz, W.R + .5, W.S + .5, PH);                 // tembok bata yang tersisa
     wall(VIP.x0 - .5, VIP.z0 - .5, VIP.x0, W.N - .5, PH); wall(VIP.x0 - .5, VIP.z0 - .5, VIP.x1 + .5, VIP.z0, PH); wall(VIP.x1, VIP.z0, VIP.x1 + .5, VIP.zb + .5, PH); wall(VO, VIP.zb, VIP.x1, VIP.zb + .5, PH);
     const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     const GOLD = '#d4b062', serif = 'Georgia,"Times New Roman",serif';
@@ -202,25 +202,19 @@ export function createExt(c) {
       g.fillRect(W2 / 2 - 120, 228, 240, 3); g.beginPath(); g.moveTo(W2 / 2, 220); g.lineTo(W2 / 2 + 9, 229.5); g.lineTo(W2 / 2, 239); g.lineTo(W2 / 2 - 9, 229.5); g.fill();
       g.fillStyle = '#f3efe6'; g.font = '700 40px ' + serif; g.fillText('KHUSUS PEMBELI', W2 / 2, 282);
       g.fillStyle = 'rgba(243,239,230,.72)'; g.font = 'italic 25px ' + serif; g.fillText('pengunjung dipersilakan masuk', W2 / 2, 330); });
-    const plaqT = tex(512, 180, (g, W2, H2) => { g.fillStyle = '#0d0d0f'; g.fillRect(0, 0, W2, H2); g.strokeStyle = GOLD; g.lineWidth = 6; g.strokeRect(10, 10, W2 - 20, H2 - 20);
-      g.fillStyle = GOLD; g.font = '600 96px ' + serif; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V I P', W2 / 2, H2 / 2 + 4); });
+    // pagar besi (kawat) seperti pagar pemisah pop-up; celah kosong di antara pagar utara & pojok timur laut = jalan masuk
     const lnk = tex(256, 256, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.strokeStyle = '#26282b'; g.lineWidth = 3; for (let x = -H2; x < W2 + H2; x += 22) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H2, H2); g.moveTo(x, H2); g.lineTo(x + H2, 0); g.stroke(); } });
     lnk.wrapS = lnk.wrapT = T.RepeatWrapping;
-    const gate = (cx, cz, ry) => { const gw = 2.6, g = new T.Group(); g.position.set(cx, 0, cz); g.rotation.y = ry; outG.add(g);
-      const lt = new T.Mesh(tbox(gw, PH - VG, .5, 2), brickM); lt.position.set(0, VG + (PH - VG) / 2, 0); g.add(lt); box(gw + .1, .12, .6, capCol, 0, PH + .06, 0, g);
-      [-1, 1].forEach(sx => box(.12, VG + .1, .56, 0x2b2d30, sx * gw / 2, (VG + .1) / 2, 0, g));
-      const leafW = gw / 2 - .04;
-      [-1, 1].forEach(sx => { const h = new T.Group(), tx = lnk.clone(); tx.needsUpdate = true; tx.repeat.set(leafW / .9, VG / .9);
-        const m = new T.Mesh(new T.PlaneGeometry(leafW, VG - .1), basic({ map: tx, transparent: true, alphaTest: .2, side: T.DoubleSide })); m.position.set(sx * leafW / 2, VG / 2, 0); h.add(m);
-        box(.05, VG, .05, 0x2b2d30, sx * leafW, VG / 2, 0, h); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, VG - .03, 0, h); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, .08, 0, h);
-        h.position.set(-sx * gw / 2, 0, 0); h.rotation.y = sx * 1.25; g.add(h); });                 // daun pagar terbuka ke dalam area VIP
-      [[.26, 0], [-.26, Math.PI]].forEach(([z, r]) => { const p = new T.Mesh(new T.PlaneGeometry(.9, .32), basic({ map: plaqT })); p.position.set(0, VG + .75, z); p.rotation.y = r; g.add(p); });
-      const rb = new T.Group(); rb.position.set(gw / 2 + .75, 0, .95); g.add(rb);                    // rambu berdiri di sisi luar gerbang
-      cyl(.035, .035, 2.4, 0x1b1b1e, 0, 1.2, -.1, rb, 10); box(.95, .75, .03, 0x0d0d0f, 0, 1.95, -.045, rb);
-      const pm = new T.Mesh(new T.PlaneGeometry(.92, .72), basic({ map: rambuT, transparent: true })); pm.position.set(0, 1.95, -.01); rb.add(pm); box(.12, .04, .12, 0x1b1b1e, 0, .02, -.1, rb);
-      return g; };
-    gate((n0 + n1) / 2, W.N - .25, 0); gate(W.R + .25, (e0 + e1) / 2, -Math.PI / 2);
-    solidBox(n1 + .75 - .1, W.N + .85, n1 + .75 + .1, W.N + 1.05); solidBox(W.R - 1.05, e1 + .65, W.R - .85, e1 + .85);
+    const fence = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), h = 2.3, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = Math.atan2(-(z1 - z0), x1 - x0), t = lnk.clone(); t.needsUpdate = true; t.repeat.set(len / .9, h / .9);
+      const m = new T.Mesh(new T.PlaneGeometry(len, h), basic({ map: t, transparent: true, alphaTest: .2, side: T.DoubleSide })); m.position.set(cx, h / 2 + .05, cz); m.rotation.y = ry; outG.add(m);
+      const rail = box(len, .05, .05, 0x2b2d30, cx, h + .05, cz); rail.rotation.y = ry; const n = Math.ceil(len / 2.6);
+      for (let i = 0; i <= n; i++) box(.1, h + .2, .1, 0x2b2d30, x0 + (x1 - x0) * i / n, (h + .2) / 2, z0 + (z1 - z0) * i / n);
+      solidBox(Math.min(x0, x1) - .08, Math.min(z0, z1) - .08, Math.max(x0, x1) + .08, Math.max(z0, z1) + .08); };
+    fence(VIP.fx, FZ, VIP.gap, FZ); fence(FX, FZ, FX, VIP.fz);
+    box(.16, 2.6, .16, 0x2b2d30, FX, 1.3, FZ);                                                    // tiang pojok (ujung celah masuk)
+    { const rb = new T.Group(); rb.position.set(VIP.gap - .75, 0, W.N + .9); outG.add(rb);            // rambu elegan di samping celah masuk
+      cyl(.035, .035, 2.4, 0x1b1b1e, 0, 1.2, -.1, rb, 10); box(.95, .75, .03, 0x0d0d0f, 0, 1.95, -.045, rb); box(.12, .04, .12, 0x1b1b1e, 0, .02, -.1, rb);
+      const pm = new T.Mesh(new T.PlaneGeometry(.92, .72), basic({ map: rambuT, transparent: true })); pm.position.set(0, 1.95, -.01); rb.add(pm); solidBox(VIP.gap - .85, W.N + .7, VIP.gap - .65, W.N + .9); }
     // lantai VIP (beton gelap berbintik) + lampu gantung
     const vflCv = paint(256, 256, (g, W2) => { g.fillStyle = '#323338'; g.fillRect(0, 0, W2, W2); for (let n = 0; n < 1400; n++) { const l = rnd() < .5 ? 20 : 120; g.fillStyle = `rgba(${l},${l},${l + 6},${rnd() * .22})`; g.fillRect(rnd() * W2, rnd() * W2, 1 + rnd() * 2, 1 + rnd() * 2); }
       g.fillStyle = 'rgba(212,176,98,.16)'; g.fillRect(0, 0, W2, 2); g.fillRect(0, 0, 2, W2); });
@@ -317,8 +311,8 @@ export function createExt(c) {
     return list;
   }
   const freeTiles = list => (list || []).forEach(t => { if (outG.remove) outG.remove(t.mesh); if (t.mesh.geometry && t.mesh.geometry.dispose) t.mesh.geometry.dispose(); if (t.mesh.material && t.mesh.material.dispose) t.mesh.material.dispose(); if (t.tx.dispose) t.tx.dispose(); t.cv.width = t.cv.height = 1; });
-  const holes = (sf, t) => { if (!sf.holes) return; const k = t.cw / t.seg; t.ctx.setTransform(1, 0, 0, 1, 0, 0);          // lubang gerbang: lukisan tidak menutupi celah pagar
-    sf.holes.forEach(([a, b]) => { if (b > t.s0 && a < t.s0 + t.seg) t.ctx.clearRect((a - t.s0) * k, (1 - VIP.gh / sf.h) * t.ch, (b - a) * k, t.ch); }); };
+  const holes = (sf, t) => { if (!sf.holes) return; const k = t.cw / t.seg; t.ctx.setTransform(1, 0, 0, 1, 0, 0);          // bagian tembok yang diganti pagar besi: lukisannya tidak ditampilkan (tetap tersimpan di server)
+    sf.holes.forEach(([a, b, hh]) => { if (b > t.s0 && a < t.s0 + t.seg) t.ctx.clearRect((a - t.s0) * k, Math.max(0, 1 - hh / sf.h) * t.ch, (b - a) * k, t.ch); }); };
   function paintSurf(sf) {
     const n = sf.wall && sf.wall.pieces ? sf.wall.pieces.length : 0;
     if (!n && !sf.base && !(sf.wall && sf.wall.live)) return;                          // belum ada lukisan: tak perlu kanvas (hemat memori)
