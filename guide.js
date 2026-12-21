@@ -24,7 +24,7 @@ export function createGuide(o) {
   function place() {
     if (!mesh) return;
     s = clamp(s, 0, sf.len); y = clamp(y, 0, sf.h);
-    mesh.position.set(sf.ox + sf.ux * s + sf.nx * .06, y, sf.oz + sf.uz * s + sf.nz * .06);
+    mesh.position.set(sf.ox + sf.ux * s + sf.nx * .006, y, sf.oz + sf.uz * s + sf.nz * .006);   // v77: hampir rata tembok (dulu 6 cm = bergeser bila dilihat dari samping)
     mesh.rotation.y = Math.atan2(sf.nx, sf.nz); mesh.scale.set(w, w * ar, 1);
   }
   function resize(v) { w = clamp(v, .2, 100); place(); if (sizeIn) { if (w * 100 > +sizeIn.max) sizeIn.max = Math.ceil(w * 100); sizeIn.value = Math.round(w * 100); sizeOut.textContent = w >= 10 ? w.toFixed(1) + ' m' : Math.round(w * 100) + ' cm'; } }
@@ -52,7 +52,7 @@ export function createGuide(o) {
     const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace;
     drop(); ar = cv.height / cv.width; w = Math.min(1.5, 1.6 / ar);
     const c = o.centre(); sf = c.sf; s = c.s; y = c.y;
-    mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tx, transparent: true, opacity: alpha, depthWrite: false }));
+    mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tx, transparent: true, opacity: alpha, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     mesh.renderOrder = 3.5; o.group.add(mesh); place();   // v76: di atas cat lama (3), di bawah cat baru (4)   // v73: panduan digambar DULUAN (tanpa tulis kedalaman) -> cat menimpa panduan, tetap pekat (dulu 15 = panduan di atas cat, cat tampak pudar)
     edit = false; setEdit(true);
   }
