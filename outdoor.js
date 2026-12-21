@@ -24,6 +24,9 @@ export const F = { x0: WORLD.L + .25, x1: STORE.x0 - .25, z0: COFFEE.zColB + .1,
 // ---- TEMBOK YANG BISA DILUKIS (semua tembok luar kecuali lapangan, rumah poster, kafe). id = id dinding di Worker (huruf kecil saja).
 // ox,oz = ujung KIRI tembok dilihat dari depan; ux,uz = arah ke kanan; nx,nz = normal ke arah penonton; W,H = piksel di server (170,67 px/m).
 const NX0 = COFFEE.xR + .125;
+/* v81: STUDIO GRAFITI di balik tembok bata area kopi (utara tembok keliling). Masuk lewat gerbang pagar kawat di antara gerobak kopi & meja.
+   Semua orang boleh masuk; melukis khusus pembeli (pesanan dp/lunas). Tembok memakai id dinamis "k-gstudio-*" (diterima Worker fvck-wall). */
+export const STUDIO = { x0: WORLD.L, x1: WORLD.L + 10, z0: WORLD.N - 7.5, z1: WORLD.N - .5, gx0: PX(297) + .1, gx1: PX(380) - .2 };
 export const SURF = [
   { id: 'outdoor', name: 'TEMBOK UTARA', ox: NX0, oz: WORLD.N, ux: 1, uz: 0, nx: 0, nz: 1, W: 4845, H: 785, h: 4.6 },
   { id: 'east', name: 'TEMBOK TIMUR', ox: WORLD.R, oz: WORLD.N, ux: 0, uz: 1, nx: -1, nz: 0, W: 4342, H: 785, h: 4.6 },
@@ -33,7 +36,11 @@ export const SURF = [
   // tembok yang mengelilingi LAPANGAN (muncul tombol 'grafiti' di samping 'pinalti'; ukuran harus sama dengan backend core.js)
   { id: 'fieldw', name: 'TEMBOK LAPANGAN BARAT', field: 1, ox: WORLD.L, oz: WORLD.S, ux: 0, uz: -1, nx: 1, nz: 0, W: 2739, H: 785, h: 4.6 },
   { id: 'fields', name: 'TEMBOK LAPANGAN SELATAN', field: 1, ox: STORE.x0, oz: WORLD.S, ux: -1, uz: 0, nx: 0, nz: -1, W: 1403, H: 785, h: 4.6 },
-  { id: 'fielde', name: 'TEMBOK LAPANGAN TIMUR', field: 1, ox: STORE.x0, oz: STORE.z0, ux: 0, uz: 1, nx: -1, nz: 0, W: 2558, H: 751, h: STORE.h }].map(w => ({ ...w, len: w.W / PPM }));
+  { id: 'fielde', name: 'TEMBOK LAPANGAN TIMUR', field: 1, ox: STORE.x0, oz: STORE.z0, ux: 0, uz: 1, nx: -1, nz: 0, W: 2558, H: 751, h: STORE.h },
+  // studio grafiti (khusus pembeli): utara 10 m, barat & timur 7 m
+  { id: 'k-gstudio-n', name: 'STUDIO · TEMBOK UTARA', studio: 1, ox: STUDIO.x0, oz: STUDIO.z0, ux: 1, uz: 0, nx: 0, nz: 1, W: Math.round(10 * PPM), H: 785, h: 4.6 },
+  { id: 'k-gstudio-w', name: 'STUDIO · TEMBOK BARAT', studio: 1, ox: STUDIO.x0, oz: STUDIO.z1, ux: 0, uz: -1, nx: 1, nz: 0, W: Math.round(7 * PPM), H: 785, h: 4.6 },
+  { id: 'k-gstudio-e', name: 'STUDIO · TEMBOK TIMUR', studio: 1, ox: STUDIO.x1, oz: STUDIO.z0, ux: 0, uz: 1, nx: -1, nz: 0, W: Math.round(7 * PPM), H: 785, h: 4.6 }].map(w => ({ ...w, len: w.W / PPM }));
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
 export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
 export const HX = 200;
@@ -46,6 +53,11 @@ export const BOUNDS = { out: [WORLD.L + .4, WORLD.N + .4, WORLD.R - .4, WORLD.S 
 // --- fungsi murni (diuji di Node) ---
 export const approach = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));      // pendekatan halus (tak bergantung fps)
 export const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+export function clampOut(p) {                                                                  // batas gerak luar: halaman utama + studio (dinding & gerbang = tabrakan biasa)
+  const bd = BOUNDS.out, inX = p.x > STUDIO.x0 + .4 && p.x < STUDIO.x1 - .4;
+  p.x = p.z < WORLD.N ? clamp(p.x, STUDIO.x0 + .4, STUDIO.x1 - .4) : clamp(p.x, bd[0], bd[2]);
+  p.z = clamp(p.z, inX || p.z < WORLD.N ? STUDIO.z0 + .4 : bd[1], bd[3]); return p; }
+export const inStudio = p => p.z < WORLD.N - .3 && p.x > STUDIO.x0 && p.x < STUDIO.x1;
 export function inBox(boxes, x, z, m = 0) { for (const [a, b, c, d] of boxes) if (x > a - m && x < c + m && z > b - m && z < d + m) return true; return false; }
 export function inBoxH(boxes, x, y, z, m = 0) { for (const [a, b, c, d, h] of boxes) if (y < h + .25 && x > a - m && x < c + m && z > b - m && z < d + m) return true; return false; }   // kotak bertinggi h: kamera boleh lewat di atasnya
 export function stepBall(b, dt) {
@@ -154,7 +166,26 @@ export function createExt(c) {
     for (const west of [true, false]) { let z = W.N - 6; while (z < W.S + 6) { const w = 9 + rnd() * 8, d = 9 + rnd() * 12, h = 14 + rnd() * 34, x = west ? W.L - 8 - w / 2 - rnd() * 6 : W.R + 8 + w / 2 + rnd() * 6; add(x, z + d / 2, w, d, h); z += d + 1 + rnd() * 3; } } }
   // ---------- tembok keliling 4,6 m ----------
   const PH = 4.6;
-  wall(W.L - .5, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.S, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.N, W.L, W.S, PH);
+  wall(W.L - .5, W.N - .5, STUDIO.gx0, W.N, PH); wall(STUDIO.gx1, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, W.S + .5, PH);
+  { const S0 = STUDIO, gw = S0.gx1 - S0.gx0, gc = (S0.gx0 + S0.gx1) / 2, gh = 2.5;                                      // ---------- STUDIO GRAFITI ----------
+    wall(W.L - .5, S0.z0 - .3, W.L, W.N - .5, PH); wall(W.L - .5, S0.z0 - .3, S0.x1 + .3, S0.z0, PH); wall(S0.x1, S0.z0, S0.x1 + .3, W.N - .5, PH);
+    { const lt = new T.Mesh(tbox(gw, PH - gh, .5, 2), brickM); lt.position.set(gc, gh + (PH - gh) / 2, W.N - .25); outG.add(lt); box(gw + .1, .12, .6, capCol, gc, PH + .06, W.N - .25); }   // ambang bata di atas gerbang
+    const lnk = tex(256, 256, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.strokeStyle = '#26282b'; g.lineWidth = 3; for (let x = -H2; x < W2 + H2; x += 22) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H2, H2); g.moveTo(x, H2); g.lineTo(x + H2, 0); g.stroke(); } });
+    lnk.wrapS = lnk.wrapT = T.RepeatWrapping;
+    const leafW = gw / 2 - .04, leaf = (sx) => { const g = new T.Group(), tx = lnk.clone(); tx.needsUpdate = true; tx.repeat.set(leafW / .9, gh / .9);
+      const m = new T.Mesh(new T.PlaneGeometry(leafW, gh - .1), basic({ map: tx, transparent: true, alphaTest: .2, side: T.DoubleSide })); m.position.set(sx * leafW / 2, gh / 2, 0); g.add(m);
+      box(.05, gh, .05, 0x2b2d30, sx * leafW, gh / 2, 0, g); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, gh - .03, 0, g); box(leafW, .05, .05, 0x2b2d30, sx * leafW / 2, .08, 0, g);
+      g.position.set(gc - sx * gw / 2, 0, W.N - .25); g.rotation.y = sx * 1.25; outG.add(g); return g; };   // dua daun pagar kawat terbuka ke dalam studio
+    leaf(-1); leaf(1); [S0.gx0, S0.gx1].forEach(x => box(.12, gh + .1, .56, 0x2b2d30, x, (gh + .1) / 2, W.N - .25));
+    sign('STUDIO GRAFITI', 2.6, .5, gc, 3.25, W.N + .015, '#111', '#f3d34a'); sign('KHUSUS PEMBELI · SEMUA BOLEH LIHAT', 2.6, .22, gc, 2.82, W.N + .015, '#f3efe6', '#111');
+    sign('STUDIO GRAFITI', 2.6, .5, gc, 3.25, W.N - .515, '#111', '#f3d34a', outG, Math.PI);
+    const fl = tex(512, 360, (g, W2, H2) => { g.fillStyle = '#3d3f43'; g.fillRect(0, 0, W2, H2); for (let n = 0; n < 1800; n++) { const l = rnd() < .5 ? 30 : 90; g.fillStyle = `rgba(${l},${l},${l + 4},${rnd() * .25})`; g.fillRect(rnd() * W2, rnd() * H2, 2, 2); }
+      const cols = ['#f3d34a', '#e8412c', '#2fae5f', '#1f6fe0', '#f3efe6', '#e94fa3']; for (let n = 0; n < 70; n++) { g.fillStyle = cols[n % cols.length]; g.globalAlpha = .25 + rnd() * .5; const x = rnd() * W2, y = rnd() * H2, r = 1 + rnd() * 7; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + (rnd() - .5) * r * 5, y + (rnd() - .5) * r * 5, rnd() * 1.6, 0, 7); g.fill(); } } g.globalAlpha = 1; });
+    plane(S0.x1 - S0.x0, S0.z1 - S0.z0, (S0.x0 + S0.x1) / 2, .012, (S0.z0 + S0.z1) / 2, basic({ map: fl, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    plane(gw, .5, gc, .012, W.N - .25, basic({ color: 0x3d3f43, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    { const cx = S0.x1 - .7, cz = S0.z1 - .7; box(.8, .5, .6, 0x7a5a36, cx, .25, cz); solidBox(cx - .4, cz - .3, cx + .4, cz + .3);                               // peti + kaleng pilox
+      ['#e8412c', '#f3d34a', '#2fae5f', '#1f6fe0', '#111111', '#f3efe6'].forEach((col, i) => cyl(.035, .035, .2, new T.Color(col).getHex(), cx - .3 + i * .12, .6, cz + (i % 2 ? .1 : -.1), outG, 10)); }
+    sign('SEMPROT SESUKAMU · TEMPEL BIAR ABADI', 4, .3, (S0.x0 + S0.x1) / 2, 4.15, S0.z0 + .02, '#f3efe6', '#111'); } wall(W.L - .5, W.S, W.R + .5, W.S + .5, PH); wall(W.L - .5, W.N, W.L, W.S, PH);
   // ---------- TOKO (tampak luar): utara = tembok belakang + pintu, timur = tampak samping, barat = dinding lapangan ----------
   const SW = STORE.x1 - STORE.x0, SD = STORE.z1 - STORE.z0, DZ = STORE.z0, FPM = 100;
   const northFace = tex(Math.round(SW * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                      // dilihat dari utara: kiri gambar = x timur
@@ -191,7 +222,7 @@ export function createExt(c) {
     for (let i = 0; i < 5; i++) box(.5, .09, 1.9, 0xf4efe2, -1.1 + i * .55, 2.52, 0, g).rotation.x = .12; sign('KOPI', 1.4, .4, 0, 2.15, .98, '#f2e9c9', '#4a2c1c', g);
     [-.6, 0, .6].forEach(x => cyl(.07, .06, .14, 0xf4f4f0, x, 1.25, .3, g, 8)); box(.5, .4, .4, 0x888888, .85, 1.38, -.3, g); g.position.set(cx, 0, cz); outG.add(g); solidBox(cx - 1.3, cz - .85, cx + 1.3, cz + .85); }
   const stool = (x, z, col = 0x6b3b2a) => cyl(.2, .17, .46, col, x, .23, z, outG, 10);
-  { const x0 = PX(380), x1 = PX(455), z0 = PZ(252), z1 = PZ(385), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;          // meja 1,7 x 3 m
+  { const x0 = PX(380) + .4, x1 = PX(455) + .4, z0 = PZ(252), z1 = PZ(385), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;          // meja 1,7 x 3 m
     box(x1 - x0, .08, z1 - z0, 0x8a5a34, cx, .76, cz); [[x0 + .1, z0 + .1], [x1 - .1, z0 + .1], [x0 + .1, z1 - .1], [x1 - .1, z1 - .1]].forEach(([x, z]) => box(.08, .72, .08, 0x2b2b2b, x, .36, z)); solidBox(x0, z0, x1, z1);
     [cz - .8, cz + .8].forEach(z => { stool(x0 - .3, z); stool(x1 + .3, z); }); }
   { const x0 = PX(197), x1 = PX(262), z0 = PZ(372), z1 = PZ(605), cx = (x0 + x1) / 2;                             // meja panjang 1,45 x 5,2 m ("kopi area outdoor juga")
@@ -317,7 +348,7 @@ export function createExt(c) {
     st.vx = approach(st.vx, dx * 3.6, m > .08 ? 9 : 13, dt); st.vz = approach(st.vz, dz * 3.6, m > .08 ? 9 : 13, dt);
     const spd = Math.hypot(st.vx, st.vz); if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .4) { const w0 = pl.walk || 0; pl.walk = w0 + dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
-    pushOut(pl, solids); pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); c.getPM().g.position.set(pl.x, 0, pl.z);
+    pushOut(pl, solids); clampOut(pl); c.getPM().g.position.set(pl.x, 0, pl.z);
     if ((spd > .1 || mv) && sp.pid != null && sp.ev) { if (sp.pid === 'btn') sprayTrack(sp.ev = centerEv()); else if (sp.ty != null && ikuti()) dirTrack(); else sprayTrack(sp.ev); }   // jalan sambil menyemprot
   }
   /* v63: jari menyemprot -> sinar ke tembok. Kena tembok = cat keluar; lepas dari tembok = kaleng berhenti (garis tidak menyambung saat kembali). */
@@ -350,7 +381,7 @@ export function createExt(c) {
     const nx = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1, ny = 1 - (e.clientY - r.top) / Math.max(1, r.height) * 2;
     const h = hitSurf(sf, { x: cam.position.x, y: cam.position.y, z: cam.position.z }, rayDir(sp.yaw, sp.pitch, cam.fov, cam.aspect, nx, ny)); return h && h.t < 7 ? h : null; };
   // pindah tembok tanpa keluar mode grafiti (hanya bila tidak ada goresan yang belum ditempel)
-  const sprayAim = e => { let best = null, on = null; SURFS.forEach(sf => { if (sf.id === 'south') return; const h = sprayHit(e, sf); if (h && (!best || h.t < best.t)) { best = h; on = sf; } });
+  const sprayAim = e => { let best = null, on = null; SURFS.forEach(sf => { if (sf.id === 'south' || !sf.studio !== !sp.sf.studio) return; const h = sprayHit(e, sf); if (h && (!best || h.t < best.t)) { best = h; on = sf; } });
     if (!best || on === sp.sf) return best;
     if (sp.ctl.dirty() || sp.ctl.busy) { sp.ui.say('Tempel dulu sebelum pindah tembok.'); return null; }
     sp.retarget(on); return best; };
@@ -572,12 +603,21 @@ export function createExt(c) {
     { zn: 'house', x: HX + 6.5, z: RZ[0] + 1.6, lim: 2.2, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: sWall }) : c.toast('Editor stiker: segera') },
     { zn: 'house', x: HX + 10.4, z: RZ[0] + 1.6, lim: 1.4, t: 'PRESS E · COBA KAOS', go: () => { trk('cermin', 'rumah poster'); const PM = c.getPM(), pl = c.getPl(); const run = () => { pl.x = HX + 10.4; pl.z = -2.3; pl.ry = Math.PI; pl.moving = false; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(); else c.toast('Coba kaos belum siap'); }; ext.cross(run, { dur: 700, zoom: .03 }); } }];
   const pv = (v) => typeof v === 'function' ? v() : v;
+  /* studio: semua boleh masuk & melihat; melukis hanya akun toko yang punya pesanan dp/lunas */
+  let buyerOk = false, buyerBusy = false;
+  if (c.profile && c.profile.onAuth) c.profile.onAuth(u => { buyerOk = false; if (u) c.profile.isBuyer().then(v => { buyerOk = v; }); });
+  async function studioSpray(sf) {
+    const pr = c.profile; if (buyerBusy) return; if (!pr) { c.toast('Akun toko belum siap, coba lagi'); return; }
+    if (!pr.user) { trk('studio', 'perlu login'); c.toast('Studio Grafiti khusus pembeli · login dulu di PROFIL (kiri atas)'); if (c.openProfile) c.openProfile(); return; }
+    if (!buyerOk) { buyerBusy = true; c.toast('Mengecek pesananmu…'); try { buyerOk = await pr.isBuyer(true); } finally { buyerBusy = false; } }
+    if (!buyerOk) { trk('studio', 'bukan pembeli'); c.toast('Melukis di Studio khusus pembeli (minimal sudah DP). Lihat KATALOG ya!'); return; }
+    trk('studio', 'melukis'); startSpray(sf); }
   const near = () => { const pl = c.getPl(); let b = null, bd = 1e9; SPOTS.forEach(s => { if ((s.zn || 'out') !== st.zone) return; let d;
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
     if (d < bd) { b = s; bd = d; } });
     if (st.zone === 'out') outHangers.forEach(h => { const d = Math.hypot(h.x - pl.x, h.z - pl.z); if (d < 1.5 && d < bd) { b = { t: 'PRESS E · ' + String(h.p.name).toUpperCase() + ' · ' + (c.rp ? c.rp(h.p.priceN) : ''), go: () => c.openProduct && c.openProduct(h.p.id) }; bd = d; } });
     if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { if (sf.field) return; const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
-      if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name, go: () => startSpray(sf) }; bd = 4; } });
+      if (4 < bd && dd > 0 && dd < 3.2 && ss > -.3 && ss < sf.len + .3) { b = { t: 'PRESS E · LUKIS ' + sf.name + (sf.studio && !buyerOk ? ' 🔒' : ''), go: () => sf.studio ? studioSpray(sf) : startSpray(sf) }; bd = 4; } });
     return b; };
   // ---------- mode penalti (gawang selatan; kamera di belakang bola menghadap selatan, kanan layar = -x) ----------
   const bodyCls = (n, on) => { const l = typeof document !== 'undefined' && document.body && document.body.classList; if (l) l[on ? 'add' : 'remove'](n); };
@@ -666,7 +706,7 @@ export function createExt(c) {
     if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .5) { let da = Math.atan2(st.vx, st.vz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 11); }
     if (pl.moving) { const w0 = pl.walk; pl.walk += dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
-    if (st.zone === 'out') pushOut(pl, solids); const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]);
+    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
     PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry;
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
@@ -714,7 +754,7 @@ export function createExt(c) {
     if (fpv) { const bob = pl.moving ? Math.sin(pl.walk * 2) * .03 : 0; cam.position.set(px + sy * .08, 1.62 + bob, pz - cy * .08); cam.lookAt(cam.position.x + dir[0], cam.position.y + dir[1], cam.position.z + dir[2]); st.camPos = null; }
     else {
       const home = st.zone === 'house', hy = 1.5 - (sitS ? sitS.k * .25 : 0);
-      const free = (x, y, z) => y > .3 && (home ? (y < 3.4 && x > HX + .3 && x < HX + 11.7 && z > -4.7 && z < 3.8) : (y < 40 && x > W.L + .25 && x < W.R - .25 && z > W.N + .25 && z < W.S - .25 && !inBoxH(tall, x, y, z, .2)));   // kamera tidak boleh masuk bangunan / tembok / keluar tembok keliling
+      const free = (x, y, z) => y > .3 && (home ? (y < 3.4 && x > HX + .3 && x < HX + 11.7 && z > -4.7 && z < 3.8) : (y < 40 && ((x > W.L + .25 && x < W.R - .25 && z > W.N + .25 && z < W.S - .25) || (x > STUDIO.x0 + .25 && x < STUDIO.x1 - .25 && z > STUDIO.z0 + .25 && z < W.N + .3)) && !inBoxH(tall, x, y, z, .2)));   // kamera tidak boleh masuk bangunan / tembok / keluar tembok keliling
       let cx = px - dir[0] * .15, cyy = hy - dir[1] * .15, cz = pz - dir[2] * .15;                // cadangan: tepat di belakang kepala bila semua jarak terhalang
       for (let d = 3.6; d >= .3; d -= .1) { const ox = px - dir[0] * d + rgt[0] * .38, oy = hy - dir[1] * d, oz = pz - dir[2] * d + rgt[2] * .38; if (free(ox, oy, oz)) { cx = ox; cyy = oy; cz = oz; break; } }
       if (!st.camPos) st.camPos = { x: cx, y: cyy, z: cz }; else { const a = 1 - Math.exp(-dt * 12); st.camPos.x += (cx - st.camPos.x) * a; st.camPos.y += (cyy - st.camPos.y) * a; st.camPos.z += (cz - st.camPos.z) * a; }

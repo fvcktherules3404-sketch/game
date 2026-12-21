@@ -3,9 +3,10 @@ import { initPhone } from './phone.js?v=20261061';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
-import { createWall } from './wall.js?v=5';
+import { createWall, wallAuth } from './wall.js?v=6';
+import { createProfile } from './profile.js?v=1';
 import { createTryOn } from './tryon.js?v=49';
-import { createExt } from './outdoor.js?v=80';
+import { createExt } from './outdoor.js?v=81';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=19';
@@ -43,6 +44,10 @@ const closeSay = () => { const d = $('#say'); if (d) d.remove(); };
 /* ================= RENDERER Three.js (CDN, versi dipin) ================= */
 const keys = {}; let jx = 0, jy = 0;
 const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js), aman kalau belum termuat
+/* v20261270: PROFIL kiri atas (ganti ☰): masuk/daftar/Google, riwayat beli, status pembeli (studio grafiti), ganti kaos. URL firebase.js = sama dgn shop.js */
+const prof = createProfile({ fbUrl: MAIN_ORIGIN + '/firebase.js?v=20261045', toast: m => toast(m), trk: (k, d) => trk(k, d), onTryOn: () => { closePanel(); openTryOn(); } });
+wallAuth.get = () => prof.token();
+prof.onAuth(() => prof.paintBtn($('#bMenu')));
 let ext = null, tryOn = null, autoW = null, doorM = null;                         // zona outdoor + coba kaos (outdoor.js, tryon.js)
 let THREE = null;
 for (const u of ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js', 'https://unpkg.com/three@0.160.0/build/three.module.min.js']) {
@@ -795,7 +800,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 let mp = null, mpT = 0;
@@ -848,10 +853,10 @@ phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const
 $('#bPhone').onclick = () => { if (started && !panelOpen()) phone.toggle(); };
 $('#bPlay').onclick = play; $('#bHow').onclick = () => showRaw('HOW TO PLAY', howHTML);
 $('#bQuick').onclick = () => openCatalog('all');
-const acctHTML = () => S.user ? `<div class="note">Login sebagai <b>${esc(S.user.email || 'akun toko')}</b>.</div><button id="mOut" style="width:100%">LOGOUT</button>` : '<div class="note">Belum login. Login bersifat opsional dan ada di langkah checkout (kasir).</div>';
-$('#bMenu').onclick = () => (trk('menu', ''), showRaw)('MENU', `${howHTML}<div class="lbl">AKUN</div>${acctHTML()}<div class="foot">${hasReceipt() ? '<button id="mRec">STRUK TERAKHIR</button>' : ''}<button class="btn" id="mCity">KEMBALI KE KOTA</button><a class="btn" href="${MAIN_ORIGIN}/" target="_blank" rel="noopener">TOKO UTAMA ↗</a></div>`);
-document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); });
-document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); if (e.target.id === 'mOut') { e.target.disabled = true; const ok = await logout(); toast(ok ? 'Kamu sudah logout' : 'Logout gagal, coba lagi'); $('#bMenu').onclick(); } });
+function openProfile() { trk('menu', 'profil'); showRaw('PROFIL', `<div id="pfBox"></div><div class="foot">${hasReceipt() ? '<button id="mRec">STRUK TERAKHIR</button>' : ''}<button class="btn" id="mHow">CARA MAIN</button><button class="btn" id="mCity">KEMBALI KE KOTA</button><a class="btn" href="${MAIN_ORIGIN}/" target="_blank" rel="noopener">TOKO UTAMA ↗</a></div>`); const b = $('#pfBox'); if (b) prof.mount(b); }
+$('#bMenu').onclick = openProfile;
+document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); if (e.target.id === 'mHow') showRaw('HOW TO PLAY', howHTML, openProfile); });
+document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); });
 $('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { trk('kasir', cartCount() ? 'checkout' : 'jalan ke kasir'); cartCount() ? openCheckout() : cashier(); };
 music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
 // chat bersama Game Store + City (Worker Cloudflare fvck-chat); panel musik & chat = tombol #bMute

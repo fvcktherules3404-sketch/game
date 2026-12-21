@@ -9,6 +9,8 @@ export function deviceId() {
   return d;
 }
 const ERR = { 400: 'Gambar tidak valid.', 403: 'Perangkat diblokir / asal tidak diizinkan.', 409: 'Dinding penuh.', 413: 'Gambar terlalu besar.', 415: 'Format harus PNG/WEBP.', 423: 'Dinding sedang dikunci admin.', 429: 'Terlalu sering, tunggu sebentar.' };
+export const STUDIO_RE = /^k-gstudio/;                    // tembok Studio Grafiti (khusus pembeli)
+export const wallAuth = { get: null };                     // diisi game: async () => token Firebase akun toko
 export function createWall(id, api = WALL_API) {
   const w = { id, W: 0, H: 0, rev: 0, pieces: [], imgs: new Map(), subs: [], errs: [], fails: 0, local: new Map() };
   w.onChange = fn => w.subs.push(fn);
@@ -60,7 +62,8 @@ export function createWall(id, api = WALL_API) {
   w.touch = emit;
   w.submit = async function (kind, box, blob) {
     const png = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
-    const r = await fetch(`${api}/v1/walls/${id}/pieces`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Device': deviceId() }, body: JSON.stringify({ kind, x: box.x, y: box.y, w: box.w, h: box.h, rot: box.rot || 0, png }) });
+    const tok = STUDIO_RE.test(id) && wallAuth.get ? await wallAuth.get().catch(() => '') : '';   /* tembok studio: kirim token akun toko (Worker bisa memeriksa status pembeli) */
+    const r = await fetch(`${api}/v1/walls/${id}/pieces`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Device': deviceId(), ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify({ kind, x: box.x, y: box.y, w: box.w, h: box.h, rot: box.rot || 0, png }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(ERR[r.status] || j.error || 'Gagal ' + r.status); e.status = r.status; e.retryMs = j.retryMs; throw e; }
     return j;
