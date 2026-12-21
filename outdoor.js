@@ -113,6 +113,19 @@ export function createExt(c) {
   const basic = (o = {}) => new T.MeshBasicMaterial(o);
   const box = (w, h, d, col, x, y, z, p = outG) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat(col)); m.position.set(x, y, z); p.add(m); return m; };
   const cyl = (rt, rb, h, col, x, y, z, p = outG, seg = 10) => { const m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg), mat(col)); m.position.set(x, y, z); p.add(m); return m; };
+  /* v85: objek statis polos (tanpa tekstur) digabung jadi 1 mesh berwarna-verteks + garis jadi 1 LineSegments: ratusan draw call -> 2 (lag sejak area VIP) */
+  function mergeStatic(list) {
+    const P = [], N = [], C = [], L = [], LC = [], v = new T.Vector3(), drop = [];
+    list.forEach(o => { const m = o.material; if (!m || o.isInstancedMesh || o.children.length) return;
+      if (o.isLine && !o.isLineSegments) { o.updateMatrix(); const a = o.geometry.attributes.position; for (let i = 0; i + 1 < a.count; i++) for (const k of [i, i + 1]) { v.fromBufferAttribute(a, k).applyMatrix4(o.matrix); L.push(v.x, v.y, v.z); LC.push(m.color.r, m.color.g, m.color.b); } drop.push(o); return; }
+      if (!o.isMesh || !m.isMeshLambertMaterial || m.map || m.transparent) return;
+      o.updateMatrix(); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrix); const a = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < a.count; i++) { P.push(a.getX(i), a.getY(i), a.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(m.color.r, m.color.g, m.color.b); }
+      g.dispose(); drop.push(o); });
+    drop.forEach(o => { outG.remove(o); o.geometry.dispose(); o.material.dispose(); });
+    if (P.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); outG.add(new T.Mesh(g, mat(0xffffff, { vertexColors: true }))); }
+    if (L.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(L, 3)); g.setAttribute('color', new T.Float32BufferAttribute(LC, 3)); outG.add(new T.LineSegments(g, new T.LineBasicMaterial({ vertexColors: true }))); }
+  }
   // ---------- kanvas / tekstur prosedural ----------
   let seed = 20261205; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   const mkCv = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; };
@@ -192,7 +205,7 @@ export function createExt(c) {
       g.fillText('Area VIP mengikuti musik utama.', 40, 240); g.fillText('Pembeli bisa menambah lagu di meja DJ (tekan E).', 40, 295); }
     djTx.needsUpdate = true; }
   // ---------- AREA VIP (belakang pojok kopi, barat laut): pagar besi + celah masuk, rambu elegan, DJ SET ----------
-  { const FZ = W.N - .25, FX = W.L - .25, [g0, g1] = VIP.gz;
+  { const FZ = W.N - .25, FX = W.L - .25, [g0, g1] = VIP.gz, nV0 = outG.children.length;
     wall(COFFEE.xR, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, W.S + .5, PH); wall(W.L - .5, VIP.cw, W.L, W.S, PH);   // tembok bata keliling (yang bisa dilukis tetap)
     wall(VIP.x0 - .5, VIP.z0 - .5, VIP.x1 + .5, VIP.z0, PH); wall(VIP.x1, VIP.z0, VIP.x1 + .5, W.N - .5, PH); wall(VIP.x0 - .5, VIP.z0, VIP.x0, VIP.zb + .5, PH); wall(VIP.x0, VIP.zb, VW, VIP.zb + .5, PH);
     const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -243,7 +256,7 @@ export function createExt(c) {
     const parC = [0xe94fa3, 0x22d3ee, 0xffd98a, 0x7b4dff, 0xe94fa3, 0x22d3ee]; parC.forEach((col, i) => { const p = cyl(.11, .14, .26, 0x111111, bx - 3 + i * 1.2, 4.6, bz - 1.05, outG, 10); p.rotation.x = .6; cyl(.1, .1, .02, col, bx - 3 + i * 1.2, 4.52, bz - .93, outG, 10).material = basic({ color: col }); });
     djCv = mkCv(1024, 400); djTx = new T.CanvasTexture(djCv); djTx.colorSpace = T.SRGBColorSpace;
     box(6.2, 2.6, .12, 0x0b0b0d, bx, 2.95, bz - 1.5); const scr = new T.Mesh(new T.PlaneGeometry(6, 2.34), basic({ map: djTx })); scr.position.set(bx, 2.95, bz - 1.43); outG.add(scr);
-    drawDJ(null); if (c.dj && c.dj.onState) c.dj.onState(drawDJ); }
+    drawDJ(null); if (c.dj && c.dj.onState) c.dj.onState(drawDJ); mergeStatic(outG.children.slice(nV0)); }
   // ---------- TOKO (tampak luar): utara = tembok belakang + pintu, timur = tampak samping, barat = dinding lapangan ----------
   const SW = STORE.x1 - STORE.x0, SD = STORE.z1 - STORE.z0, DZ = STORE.z0, FPM = 100;
   const northFace = tex(Math.round(SW * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                      // dilihat dari utara: kiri gambar = x timur
@@ -337,9 +350,12 @@ export function createExt(c) {
     const g = o.cv.getContext('2d'); g.fillStyle = '#c9ced3'; g.fillRect(0, 0, 512, 768); if (n) o.wall.drawInto(g, 0, 0, 1024, 1536, 512, 768); o.tx.needsUpdate = true;
   }
   const allWalls = () => SURFS.map(w => w.wall).concat(boardObjs.map(o => o.wall)).filter(Boolean);
+  /* v85: 8 tembok VIP baru dipantau (unduh + lukis) saat pemain di area kopi / VIP, bukan sejak masuk outdoor */
+  let vipLive = false; const vipWall = w => SURFS.some(sf => sf.vip && sf.wall === w);
+  const vipNear = pl => { const on = vipLive ? pl.x < COFFEE.xR + 7 : pl.x < COFFEE.xR + 3; if (on === vipLive) return; vipLive = on; SURFS.forEach(sf => { if (sf.vip && sf.wall) { if (on) { sf.wall.start(); sf.dirty = true; } else sf.wall.stop(); } }); };
   function paintSome() {                                // satu tembok/papan per frame, maks tiap 0,5 dtk (hindari lonjakan)
     if (st.zone !== 'out') return; const now = performance.now();
-    for (const sf of SURFS) if (sf.more || (sf.dirty && now - sf.last > (sf.wall && sf.wall.live ? 200 : 500))) { if (sf.dirty) { sf.dirty = false; sf.last = now; sf.todo = 0; } sf.more = paintStep(sf); return; }
+    for (const sf of SURFS) if (sf.vip && !vipLive) continue; else if (sf.more || (sf.dirty && now - sf.last > (sf.wall && sf.wall.live ? 200 : 500))) { if (sf.dirty) { sf.dirty = false; sf.last = now; sf.todo = 0; } sf.more = paintStep(sf); return; }
     for (const o of boardObjs) if (o.dirty && now - o.last > 500) { o.dirty = false; o.last = now; paintBoard(o); return; }
   }
   const surfPos = (sf, s, d) => [sf.ox + sf.ux * s + sf.nx * d, sf.oz + sf.uz * s + sf.nz * d];
@@ -645,7 +661,7 @@ export function createExt(c) {
   function setZone(z, x, zz, ry, walk) {
     const PM = c.getPM(), pl = c.getPl(), cm = c.getCam && c.getCam(); st.zone = z; const home = z === 'house'; if (home) trk('rumah', 'masuk rumah poster');
     outG.visible = !home; homeG.visible = home; scene.background = new T.Color(home ? IN_BG : OUT_BG); scene.fog = home ? null : new T.Fog(OUT_BG, 35, 190);
-    if (home) { allWalls().forEach(w => w.stop()); if (sWall) sWall.start(); dirtyS = true; } else { if (sWall) sWall.stop(); allWalls().forEach(w => w.start()); SURFS.forEach(w => { w.dirty = true; }); boardObjs.forEach(o => { o.dirty = true; }); }
+    if (home) { allWalls().forEach(w => w.stop()); if (sWall) sWall.start(); dirtyS = true; } else { if (sWall) sWall.stop(); vipLive = false; allWalls().forEach(w => { if (!vipWall(w)) w.start(); }); SURFS.forEach(w => { w.dirty = true; }); boardObjs.forEach(o => { o.dirty = true; }); }
     if (PM.g.parent !== scene) scene.add(PM.g);                                      // karakter harus ada di scene yang dirender
     pl.x = x; pl.z = zz; pl.ry = ry; PM.g.position.set(x, 0, zz); PM.g.rotation.y = ry; PM.g.visible = true;
     st.vx = st.vz = 0; st.camPos = null; st.fovKick = 9; st.doorOpen = walk && walk.door ? 1 : 0;
@@ -774,7 +790,7 @@ export function createExt(c) {
     if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .5) { let da = Math.atan2(st.vx, st.vz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 11); }
     if (pl.moving) { const w0 = pl.walk; pl.walk += dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
-    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); if (c.dj) c.dj.setVip(inVip(pl)); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
+    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); vipNear(pl); if (c.dj) c.dj.setVip(inVip(pl)); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
     PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry;
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
