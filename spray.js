@@ -211,9 +211,9 @@ export function hitSurf(sf, pos, dir) {
 }
 // kotak pembatas semua goresan (px tembok), dipotong ke ukuran tembok; null bila kosong. Penghapus tidak menambah kotak.
 /* v80: efek suara alat lewat elemen <audio> (jalur media biasa, seperti musik/video: bunyi juga di browser bawaan Instagram/WebView).
-   Bunyi dirender sekali (OfflineAudioContext) jadi WAV di memori. pilox = desis, kuas = sapuan, pena = gores, penghapus = gosok + cit-cit, kocok kaleng tiap 2-5 semprot */
+   Bunyi dirender sekali (OfflineAudioContext) jadi WAV di memori. pilox = desis, kuas = sapuan, pena = gores, penghapus = gosok + cit-cit, kocok kaleng (2 rekaman sfx/kocok*.mp3, acak) tiap 2-5 semprot */
 const SFX = (() => {
-  const W = typeof window !== 'undefined' ? window : null; let on = true, ready = null, url = {}, loops = {}, pool = [], cur = null, lx = null, ly = null, lt = 0, acc = 0, vol = 0, tgt = 0, fadeT = 0, pc = 0, pn = 2 + Math.floor(Math.random() * 4), shT = 0, primed = false;
+  const W = typeof window !== 'undefined' ? window : null; let shake = null, on = true, ready = null, url = {}, loops = {}, pool = [], cur = null, lx = null, ly = null, lt = 0, acc = 0, vol = 0, tgt = 0, fadeT = 0, pc = 0, pn = 2 + Math.floor(Math.random() * 4), shT = 0, primed = false;
   try { on = localStorage.getItem('fvck.sfx') !== '0'; } catch (e) { }
   const SR = 22050, LV = { pilox: .85, kuas: .9, pena: .75, hapus: .55 };
   function wav(f32) { const n = f32.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -235,27 +235,24 @@ const SFX = (() => {
       url.hapus = wav(cut(await render(2.2, (ac, noise, filt) => { const n = noise(), bp = filt('bandpass', 900, .9); n.connect(bp); bp.connect(ac.destination); n.start(); }), .2));
       url.cit = []; for (let k = 0; k < 4; k++) url.cit.push(wav(await render(.16, ac => { const o = ac.createOscillator(), g = ac.createGain(), f = 1700 + k * 230; o.type = 'triangle';
         o.frequency.setValueAtTime(f, 0); o.frequency.linearRampToValueAtTime(f * 1.18, .06); o.frequency.linearRampToValueAtTime(f * .95, .1); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(1, .012); g.gain.exponentialRampToValueAtTime(.001, .12); o.connect(g); g.connect(ac.destination); o.start(0); })));
-      url.kocok = []; for (let k = 0; k < 3; k++) url.kocok.push(wav(await render(1, (ac, noise, filt) => { let t = .02; for (let s = 0; s < 4 + (k % 2) * 2; s++) { t += .13 + Math.random() * .03; const hits = 1 + (Math.random() < .55 ? 1 : 0);
-        for (let j = 0; j < hits; j++) { const tt = t + j * (.018 + Math.random() * .02), f = 2300 + Math.random() * 1600, n = noise(), bp = filt('bandpass', f, 9), g = ac.createGain(), o = ac.createOscillator(), og = ac.createGain();
-          n.connect(bp); bp.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(1, tt + .002); g.gain.exponentialRampToValueAtTime(.001, tt + .05); n.start(tt); n.stop(tt + .07);
-          o.type = 'sine'; o.frequency.value = f * 1.4; o.connect(og); og.connect(ac.destination); og.gain.setValueAtTime(0, 0); og.gain.setValueAtTime(0, tt); og.gain.linearRampToValueAtTime(.3, tt + .002); og.gain.exponentialRampToValueAtTime(.001, tt + .08); o.start(tt); o.stop(tt + .1); } } })));
       ['pilox', 'kuas', 'pena', 'hapus'].forEach(k => { const a = new Audio(url[k]); a.loop = true; a.preload = 'auto'; a.volume = 0; loops[k] = a; });
       for (let i = 0; i < 4; i++) { const a = new Audio(url.cit[0]); a.preload = 'auto'; pool.push(a); }
+      try { shake = ['kocok.mp3', 'kocok2.mp3'].map(n => { const a = new Audio(new URL('./sfx/' + n, import.meta.url).href); a.preload = 'auto'; return a; }); } catch (e) { shake = null; }   // v81: 2 rekaman kocok kaleng asli, dipilih acak
       return true; })().catch(e => { console.warn('sfx', e); return false; });
     return ready; }
   function prime() {                                   // dipanggil di sentuhan/klik (izin browser): putar diam sekali tiap elemen agar nanti boleh diputar
-    if (!on || primed) return; build().then(ok => { if (!ok || primed) return; primed = true; [...Object.values(loops), ...pool].forEach(a => { try { a.muted = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.muted = false; }, () => { a.muted = false; primed = false; }); else { a.pause(); a.muted = false; } } catch (e) { } }); }); }
+    if (!on || primed) return; build().then(ok => { if (!ok || primed) return; primed = true; [...Object.values(loops), ...pool, ...(shake || [])].forEach(a => { try { a.muted = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.muted = false; }, () => { a.muted = false; primed = false; }); else { a.pause(); a.muted = false; } } catch (e) { } }); }); }
   if (W && W.addEventListener) { ['touchend', 'pointerup', 'click', 'keydown'].forEach(n => W.addEventListener(n, prime, { capture: true, passive: true })); setTimeout(build, 1500); }
   const setV = v => { if (!cur) return; try { cur.a.volume = Math.max(0, Math.min(1, v * LV[cur.tool])); } catch (e) { } };
   function stop() { if (!cur) return; const c = cur; cur = null; clearInterval(fadeT); let v = c.a.volume; fadeT = setInterval(() => { v *= .45; try { c.a.volume = v; } catch (e) { } if (v < .02) { clearInterval(fadeT); try { c.a.pause(); } catch (e) { } } }, 25);
     if (c.tool === 'pilox' && ++pc >= pn) { pc = 0; pn = 2 + Math.floor(Math.random() * 4); clearTimeout(shT); shT = setTimeout(() => { if (!cur) kocok(); }, 260 + Math.random() * 200); } }   /* kocok kaleng tiap 2-5 semprotan acak, saat jeda */
   function oneShot(u, v) { if (!on || !u) return; const a = pool.find(x => x.paused || x.ended) || pool[0]; if (!a) return; try { a.src !== u && (a.src = u); a.currentTime = 0; a.volume = v; const p = a.play(); if (p && p.catch) p.catch(() => { }); } catch (e) { } }
-  const kocok = () => url.kocok && oneShot(url.kocok[Math.floor(Math.random() * url.kocok.length)], 1);
+  const kocok = () => { if (!on || !shake || !shake.length) return; const a = shake[Math.floor(Math.random() * shake.length)]; try { a.currentTime = 0; a.volume = .9; a.playbackRate = .95 + Math.random() * .1; const p = a.play(); if (p && p.catch) p.catch(() => { }); } catch (e) { } };
   function start(tool) { stop(); clearTimeout(shT); clearInterval(fadeT); if (!on) return; build(); const a = loops[tool]; if (!a) return;
     cur = { tool, a }; lx = ly = null; lt = performance.now(); acc = 0; try { a.currentTime = Math.random() * 1.5; } catch (e) { } setV(tool === 'pilox' ? .8 : 0); try { const p = a.play(); if (p && p.catch) p.catch(() => { }); } catch (e) { } }
   function move(sx, sy) { if (!cur || sx == null) return; const now = performance.now(), dt = Math.max(8, now - lt) / 1000; lt = now; const d = lx == null ? 0 : Math.hypot(sx - lx, sy - ly); lx = sx; ly = sy; const v = Math.min(1, d / dt / 1400);
     if (cur.tool === 'pilox') { setV(.75 + v * .25); return; } setV(v > .02 ? .35 + v * .65 : 0); if (cur.tool === 'hapus') { acc += d; if (acc > 46 && v > .05) { acc = 0; oneShot(url.cit && url.cit[Math.floor(Math.random() * 4)], .7); } } }
-  return { get dbg() { return { primed, ready: !!url.pilox, tool: cur && cur.tool, playing: !!(cur && !cur.a.paused), t: cur ? +cur.a.currentTime.toFixed(2) : null, vol: cur ? +cur.a.volume.toFixed(2) : null }; }, test() { prime(); setTimeout(kocok, 120); return primed ? 'running' : (ready ? 'siap' : 'memuat'); }, get state() { return primed ? 'running' : 'none'; }, start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
+  return { get dbg() { return { primed, ready: !!url.pilox, tool: cur && cur.tool, playing: !!(cur && !cur.a.paused), t: cur ? +cur.a.currentTime.toFixed(2) : null, vol: cur ? +cur.a.volume.toFixed(2) : null, shake: shake ? shake.map(a => ({ ok: a.readyState, played: a.played.length, err: a.error && a.error.code })) : null }; }, test() { prime(); setTimeout(kocok, 120); return primed ? 'running' : (ready ? 'siap' : 'memuat'); }, get state() { return primed ? 'running' : 'none'; }, start, move, stop, set: v => { on = !!v; try { localStorage.setItem('fvck.sfx', on ? '1' : '0'); } catch (e) { } if (!on) stop(); }, get on() { return on; } };
 })();
 export { SFX };
 export function strokeBox(strokes, W, H) {
