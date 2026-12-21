@@ -6,7 +6,7 @@ import { bindPay } from './pay.js?v=20261051';
 import { createWall, wallAuth } from './wall.js?v=6';
 import { createProfile } from './profile.js?v=2';
 import { createTryOn } from './tryon.js?v=49';
-import { createExt } from './outdoor.js?v=83';
+import { createExt } from './outdoor.js?v=84';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=19';
@@ -67,7 +67,7 @@ if (THREE) {
   try {
     prC = prFor(Q);
     renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: DPR < 2.5, powerPreference: 'high-performance' });
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMapping = THREE.NoToneMapping; renderer.debug.checkShaderErrors = /shaderdebug/.test(location.search);   // tanpa cek log shader: kompilasi tidak memaksa GPU menunggu (masuk outdoor lebih mulus)
     renderer.shadowMap.enabled = Q > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(70, 1, .05, 90); scene.add(camera);
     rackG = new THREE.Group(); scene.add(rackG);
@@ -844,7 +844,7 @@ const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse
 <div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
-  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (isHP(moveMode)) setMove(moveMode); beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game');   // klik PLAY = gestur untuk izin sensor / sesi AR / suara
+  $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (isHP(moveMode)) setMove(moveMode); beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game'); setTimeout(() => { try { ext && ext.prewarm && ext.prewarm(); } catch (e) { } }, 2500);   // klik PLAY = gestur untuk izin sensor / sesi AR / suara
   if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
 phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
