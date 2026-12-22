@@ -12,6 +12,7 @@
 // ctx: {THREE, renderer, camera, cv, toast, setPrompt, setPaused, getPM, getPl, getCam, isFP, beep, animHuman, wallApi, tryOn, exitToStore, openPainter, openSticker}
 import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=64';
 import { createGuide } from './guide.js?v=6';
+import { createDJScreen } from './djscreen.js?v=1';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -194,15 +195,19 @@ export function createExt(c) {
   // layar DJ (judul lagu yang sedang diputar + antrean), digambar ulang tiap status DJ berubah
   let djCv = null, djTx = null;
   const fitT = (g, t, max) => { t = String(t || ''); if (g.measureText(t).width <= max) return t; while (t.length > 2 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
-  function drawDJ(s) { if (!djCv) return; const g = djCv.getContext('2d'), W2 = djCv.width, H2 = djCv.height, cur = s && s.cur, I = 'Impact,Arial Black,system-ui,sans-serif', U = '600 34px system-ui,sans-serif';
+  let djS = null, djScr = null;                            // v86: kanvas = info lagu; video YouTube tampil di atasnya lewat djscreen.js, judul tetap di strip bawah
+  function drawDJ(s) { if (!djCv) return; djS = s; const g = djCv.getContext('2d'), W2 = djCv.width, H2 = djCv.height, cur = s && s.cur, I = 'Impact,Arial Black,system-ui,sans-serif', U = '600 34px system-ui,sans-serif';
+    if (djScr) djScr.setSong(cur, c.dj && c.dj.skew);
     g.fillStyle = '#07070a'; g.fillRect(0, 0, W2, H2); const gr = g.createLinearGradient(0, 0, W2, 0); gr.addColorStop(0, '#e94fa3'); gr.addColorStop(.5, '#7b4dff'); gr.addColorStop(1, '#22d3ee');
     g.fillStyle = gr; g.fillRect(0, 0, W2, 8); g.fillRect(0, H2 - 8, W2, 8); g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillStyle = '#d4b062'; g.font = '600 40px Georgia,serif'; g.fillText('DJ SET · VIP', 40, 60);
-    if (cur) { g.fillStyle = '#22d3ee'; g.font = '900 34px ' + I; g.fillText('NOW PLAYING', 40, 128); g.fillStyle = '#f3efe6'; g.font = '900 64px ' + I; g.fillText(fitT(g, cur.title, W2 - 80), 40, 200);
-      g.fillStyle = 'rgba(243,239,230,.78)'; g.font = U; g.fillText(fitT(g, 'diputar oleh ' + cur.by, W2 - 80), 40, 270);
-      g.fillText(fitT(g, s.q && s.q.length ? `Berikutnya: ${s.q[0].title}${s.q.length > 1 ? ` (+${s.q.length - 1})` : ''}` : 'Antrean kosong · pembeli bisa menambah lagu', W2 - 80), 40, 330); }
-    else { g.fillStyle = '#f3efe6'; g.font = '900 60px ' + I; g.fillText('BELUM ADA LAGU DJ', 40, 165); g.fillStyle = 'rgba(243,239,230,.78)'; g.font = U;
-      g.fillText('Area VIP mengikuti musik utama.', 40, 240); g.fillText('Pembeli bisa menambah lagu di meja DJ (tekan E).', 40, 295); }
+    if (cur && djScr && djScr.live) { g.fillStyle = '#22d3ee'; g.font = '900 28px ' + I; g.fillText('NOW PLAYING', 24, H2 - 36); const nx = 24 + g.measureText('NOW PLAYING').width + 20;
+      g.fillStyle = '#f3efe6'; g.font = '700 30px system-ui,sans-serif'; g.fillText(fitT(g, cur.title + ' · ' + cur.by, W2 - nx - 24), nx, H2 - 36); djTx.needsUpdate = true; return; }
+    g.fillStyle = '#d4b062'; g.font = '600 44px Georgia,serif'; g.fillText('DJ SET · VIP', 50, 90);
+    if (cur) { g.fillStyle = '#22d3ee'; g.font = '900 40px ' + I; g.fillText('NOW PLAYING', 50, 215); g.fillStyle = '#f3efe6'; g.font = '900 72px ' + I; g.fillText(fitT(g, cur.title, W2 - 100), 50, 300);
+      g.fillStyle = 'rgba(243,239,230,.78)'; g.font = U; g.fillText(fitT(g, 'diputar oleh ' + cur.by, W2 - 100), 50, 390);
+      g.fillText(fitT(g, s.q && s.q.length ? `Berikutnya: ${s.q[0].title}${s.q.length > 1 ? ` (+${s.q.length - 1})` : ''}` : 'Antrean kosong · pembeli bisa menambah lagu', W2 - 100), 50, 455); }
+    else { g.fillStyle = '#f3efe6'; g.font = '900 66px ' + I; g.fillText('BELUM ADA LAGU DJ', 50, 270); g.fillStyle = 'rgba(243,239,230,.78)'; g.font = U;
+      g.fillText('Area VIP mengikuti musik utama.', 50, 360); g.fillText('Pembeli bisa menambah lagu di meja DJ (tekan E).', 50, 420); }
     djTx.needsUpdate = true; }
   // ---------- AREA VIP (belakang pojok kopi, barat laut): pagar besi + celah masuk, rambu elegan, DJ SET ----------
   { const FZ = W.N - .25, FX = W.L - .25, [g0, g1] = VIP.gz, nV0 = outG.children.length;
@@ -254,8 +259,11 @@ export function createExt(c) {
       cyl(.3, .3, .03, 0x2a2a2e, x, .35 + .55 + j * 1.07, bz + 1.31, outG, 20).rotation.x = Math.PI / 2; cyl(.1, .1, .04, 0x3a3a40, x, .35 + .9 + j * 1.07, bz + 1.31, outG, 12).rotation.x = Math.PI / 2; }); });
     [-1, 1].forEach(sx => box(.18, 4.6, .18, 0x2a2b2f, bx + sx * 3.95, 2.3 + .35, bz - 1.2)); box(8.1, .22, .22, 0x2a2b2f, bx, 4.85, bz - 1.2);
     const parC = [0xe94fa3, 0x22d3ee, 0xffd98a, 0x7b4dff, 0xe94fa3, 0x22d3ee]; parC.forEach((col, i) => { const p = cyl(.11, .14, .26, 0x111111, bx - 3 + i * 1.2, 4.6, bz - 1.05, outG, 10); p.rotation.x = .6; cyl(.1, .1, .02, col, bx - 3 + i * 1.2, 4.52, bz - .93, outG, 10).material = basic({ color: col }); });
-    djCv = mkCv(1024, 400); djTx = new T.CanvasTexture(djCv); djTx.colorSpace = T.SRGBColorSpace;
-    box(6.2, 2.6, .12, 0x0b0b0d, bx, 2.95, bz - 1.5); const scr = new T.Mesh(new T.PlaneGeometry(6, 2.34), basic({ map: djTx })); scr.position.set(bx, 2.95, bz - 1.43); outG.add(scr);
+    djCv = mkCv(1000, 620); djTx = new T.CanvasTexture(djCv); djTx.colorSpace = T.SRGBColorSpace;
+    box(5.2, 3.3, .12, 0x0b0b0d, bx, 2.95, bz - 1.5); const scr = new T.Mesh(new T.PlaneGeometry(5, 3.1), basic({ map: djTx })); scr.position.set(bx, 2.95, bz - 1.43); outG.add(scr);
+    /* lubang video 16:9 (alpha 0): iframe YouTube di belakang kanvas terlihat lewat sini */
+    { const vw = 4.72, vh = vw * 9 / 16, hole = new T.Mesh(new T.PlaneGeometry(vw, vh), basic({ color: 0, opacity: 0, blending: T.NoBlending, fog: false })); hole.position.set(bx, 2.95 + 1.55 - .06 - vh / 2, bz - 1.415); outG.add(hole);
+      djScr = createDJScreen({ T, cv: c.cv, mesh: hole, w: vw, h: vh, onLive: () => drawDJ(djS) }); ext.djScr = djScr; }
     drawDJ(null); if (c.dj && c.dj.onState) c.dj.onState(drawDJ); mergeStatic(outG.children.slice(nV0)); }
   // ---------- TOKO (tampak luar): utara = tembok belakang + pintu, timur = tampak samping, barat = dinding lapangan ----------
   const SW = STORE.x1 - STORE.x0, SD = STORE.z1 - STORE.z0, DZ = STORE.z0, FPM = 100;
@@ -764,7 +772,7 @@ export function createExt(c) {
   ext.leave = function () {
     if (ext.active) trk('outdoor', 'kembali ke toko');
     if (dock) { dock.style.display = 'none'; dockKey = ''; }
-    ext.active = false; if (c.dj) c.dj.setVip(false); bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
+    ext.active = false; if (c.dj) c.dj.setVip(false); if (djScr) djScr.setOn(false); bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
   };
   const animDoors = dt => {
@@ -790,7 +798,7 @@ export function createExt(c) {
     if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .5) { let da = Math.atan2(st.vx, st.vz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 11); }
     if (pl.moving) { const w0 = pl.walk; pl.walk += dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
-    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); vipNear(pl); if (c.dj) c.dj.setVip(inVip(pl)); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
+    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); vipNear(pl); const iv = inVip(pl); if (c.dj) c.dj.setVip(iv); if (djScr) djScr.setOn(iv); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
     PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry;
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
@@ -846,7 +854,7 @@ export function createExt(c) {
     }
     c.renderer.clear(); c.renderer.render(scene, cam);
   }
-  ext.render = function (dt = .016) { renderInner(dt); ext.afterRender(); };
+  ext.render = function (dt = .016) { renderInner(dt); if (djScr) djScr.frame(cam); ext.afterRender(); };
   ext.resize = function () { cam.aspect = c.cv.clientWidth / Math.max(1, c.cv.clientHeight); st.baseFov = clamp(2 * Math.atan(Math.tan(75 * Math.PI / 360) / cam.aspect) * 180 / Math.PI, 62, 95); cam.fov = st.baseFov + st.fovKick; cam.updateProjectionMatrix(); };
   ext.decorateStore = () => {};
   ext.beforePhoto = () => { sky.position.copy(cam.position); blob.visible = false; };

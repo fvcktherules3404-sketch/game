@@ -60,7 +60,7 @@ export function createDJ({ api = DJ_API, music, profile, show, closePanel, esc, 
     busy = false; render();
   }
   const api_ = {
-    get state() { return st; },
+    get state() { return st; }, get skew() { return skew; },
     onState(f) { subs.add(f); if (st) f(st); return () => subs.delete(f); },
     setVip(b) { b = !!b; if (b === inVip) return; inVip = b; if (b) { trk('vip', 'masuk'); poll(); } apply(); loop(); },
     open() { open = true; msg = ''; show('DJ SET · VIP', '<div id="djBox"><p>Memuat antrean…</p></div>'); render(); poll(); loop(); if (profile && profile.user) isBuyer(true).then(() => open && render()); },

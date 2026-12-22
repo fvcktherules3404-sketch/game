@@ -6,12 +6,12 @@ import { bindPay } from './pay.js?v=20261051';
 import { createWall, wallAuth } from './wall.js?v=6';
 import { createProfile } from './profile.js?v=2';
 import { createTryOn } from './tryon.js?v=49';
-import { createExt } from './outdoor.js?v=85';
+import { createExt } from './outdoor.js?v=86';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=19';
 import { createMusic } from './music.js?v=4';
-import { createDJ } from './dj.js?v=1';
+import { createDJ } from './dj.js?v=2';
 import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
 import { createChat } from './chat.js?v=2';
 const $ = s => document.querySelector(s);
@@ -66,7 +66,8 @@ const showErr = e => { console.error(e); const l = document.querySelector('#load
 if (THREE) {
   try {
     prC = prFor(Q);
-    renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: DPR < 2.5, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: DPR < 2.5, powerPreference: 'high-performance' });
+    renderer.setClearColor(0x000000, 1);              // alpha hanya untuk lubang video layar DJ (djscreen.js); selain itu kanvas tetap pekat
     renderer.toneMapping = THREE.NoToneMapping; renderer.debug.checkShaderErrors = /shaderdebug/.test(location.search);   // tanpa cek log shader: kompilasi tidak memaksa GPU menunggu (masuk outdoor lebih mulus)
     renderer.shadowMap.enabled = Q > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(70, 1, .05, 90); scene.add(camera);
@@ -819,8 +820,7 @@ function frame(ts, xrFrame) {                          // v68: dijalankan render
   if (!xrOn && ts - lastR < 10.5) return;                      // layar 120Hz → render ~60fps (hemat baterai, HP tidak panas)
   lastR = ts;
   const dt = Math.min(.05, (ts - (lastT || ts)) / 1000); lastT = ts; t += dt;
-  update(dt); if (!rPause) render(dt);
-  if (started && !paused && dt > 0) {                  // resolusi adaptif: turunkan resolusi dulu, baru kualitas
+  if (started && !paused && dt > 0) {                  // resolusi adaptif: turunkan resolusi dulu, baru kualitas (SEBELUM render: ganti ukuran mengosongkan kanvas = kedip)
     fAcc += dt; fN++;
     if (fN >= 60) {
       const fps = fN / fAcc;
@@ -829,6 +829,7 @@ function frame(ts, xrFrame) {                          // v68: dijalankan render
       fAcc = 0; fN = 0;
     }
   }
+  update(dt); if (!rPause) render(dt);
 }
 music = createMusic({ $, isMuted: () => muted, setMuted: setMute });
 const dj = createDJ({ music, profile: prof, show: showRaw, closePanel, esc, toast: m => toast(m), trk: (k, d) => trk(k, d), openProfile });   // DJ SET area VIP (outdoor)
