@@ -13,7 +13,7 @@
 import { PPM, TOOLS, drawStroke, camDir, rayDir, hitSurf, createSpray, sprayBar, distK, solidify, strokeBox } from './spray.js?v=65';
 import { createGuide } from './guide.js?v=6';
 import { createBaker } from './wallbake.js?v=1';
-import { createDJScreen } from './djscreen.js?v=1';
+import { createDJScreen } from './djscreen.js?v=2';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // ---- denah: piksel gambar -> meter (sumbu x = timur, z = selatan; utara = -z; pusat = tengah toko) ----
 export const PXM = .0224, PX = x => (x - 882) * PXM, PZ = y => (y - 1024) * PXM;
@@ -52,7 +52,8 @@ export const SURF = [
     ['k-gstudio-vip-bs', 'VIP · TEMBOK SELATAN', VW, VIP.zb, -1, 0, 0, -1, VW - VIP.x0]]
     .map(([id, name, ox, oz, ux, uz, nx, nz, len]) => ({ id, name, studio: 1, vip: 1, ox, oz, ux, uz, nx, nz, W: Math.floor(len * PPM), H: 785, h: 4.6 }))].map(w => ({ ...w, len: w.W / PPM }));
 // area stiker (papan berdiri 1,2 x 1,8 m; 1024 x 1536 satuan, sama dengan papan kaca rumah poster). face: 's' = menghadap selatan, 'n' = utara
-export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' }];
+export const BOARDS = [{ id: 'stikera', x: -6, z: -12, face: 's' }, { id: 'stikerb', x: 12.2, z: -10.5, face: 's' }, { id: 'stikerc', x: 14.2, z: -3.6, face: 'n' },
+  { id: 'k-gstudio-vip-s1', x: -13.2, z: -26, face: 's', vip: 1 }, { id: 'k-gstudio-vip-s2', x: -11.7, z: -26, face: 's', vip: 1 }];   // VIP: khusus pembeli (awalan k-gstudio)
 export const HX = 200;
 const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js), aman kalau belum termuat
 export const FENCE = { z: .6, gap: [10.6, 14.6] };                                           // pagar kawat pemisah area pop-up & area grafiti (celah 4 m)
@@ -200,29 +201,29 @@ export function createExt(c) {
   const fitT = (g, t, max) => { t = String(t || ''); if (g.measureText(t).width <= max) return t; while (t.length > 2 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
   let djS = null, djScr = null;                            // kanvas = info lagu; video YouTube tampil di atasnya lewat djscreen.js, judul tetap di strip bawah
   const GOLD = '#d4b062', CREAM = '#f3efe6', serif = 'Georgia,"Times New Roman",serif';
-  const goldG = (g, x0, y0, x1, y1) => { const q = g.createLinearGradient(x0, y0, x1, y1); [[0, '#8f6f32'], [.25, '#e9cf8f'], [.5, '#c79f52'], [.75, '#f3dfa8'], [1, '#8f6f32']].forEach(([k, col]) => q.addColorStop(k, col)); return q; };
   const spaced = (g, t, x, y, sp) => { let w = -sp; for (const ch of t) w += g.measureText(ch).width + sp; let cx = x - w / 2; const al = g.textAlign; g.textAlign = 'left'; for (const ch of t) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + sp; } g.textAlign = al; };
   function drawDJ(s) { if (!djCv) return; djS = s; const g = djCv.getContext('2d'), W2 = djCv.width, H2 = djCv.height, cur = s && s.cur, mid = W2 / 2;
     if (djScr) djScr.setSong(cur, c.dj && c.dj.skew);
-    const bg = g.createRadialGradient(mid, H2 * .42, 40, mid, H2 * .5, W2 * .7); bg.addColorStop(0, '#1b1813'); bg.addColorStop(1, '#070708'); g.fillStyle = bg; g.fillRect(0, 0, W2, H2);
-    g.textBaseline = 'middle'; const gold = goldG(g, 0, 0, W2, 0);
-    if (cur && djScr && djScr.live) { const y = H2 - 38; g.textAlign = 'left'; g.fillStyle = gold; g.font = 'italic 27px ' + serif; g.fillText('Now playing', 30, y); const nx = 30 + g.measureText('Now playing').width + 22; g.fillRect(nx, y - 13, 1.5, 26);
-      g.fillStyle = CREAM; g.font = '28px ' + serif; g.fillText(fitT(g, cur.title, W2 - nx - 50), nx + 22, y); djTx.needsUpdate = true; return; }
-    g.strokeStyle = gold; g.lineWidth = 3; g.strokeRect(22, 22, W2 - 44, H2 - 44); g.lineWidth = 1; g.strokeRect(32, 32, W2 - 64, H2 - 64); g.textAlign = 'center';
-    g.fillStyle = gold; g.font = '34px ' + serif; spaced(g, 'DJ SET', mid, 100, 14); g.fillRect(mid - 90, 134, 180, 1.5);
-    if (cur) { g.font = 'italic 34px ' + serif; g.fillText('Now playing', mid, 210); g.fillStyle = CREAM; g.font = '62px ' + serif; g.fillText(fitT(g, cur.title, W2 - 150), mid, 300);
-      g.fillStyle = 'rgba(243,239,230,.7)'; g.font = '32px ' + serif; g.fillText(fitT(g, 'dipilih oleh ' + cur.by, W2 - 160), mid, 385);
-      g.font = 'italic 28px ' + serif; g.fillText(fitT(g, s.q && s.q.length ? `Berikutnya: ${s.q[0].title}${s.q.length > 1 ? ` (+${s.q.length - 1})` : ''}` : 'Antrean kosong, pembeli bisa menambah lagu', W2 - 160), mid, 520); }
-    else { g.fillStyle = CREAM; g.font = '58px ' + serif; g.fillText('Belum ada lagu DJ', mid, 290); g.fillStyle = 'rgba(243,239,230,.7)'; g.font = '32px ' + serif;
-      g.fillText('Area VIP mengikuti musik utama', mid, 375); g.font = 'italic 28px ' + serif; g.fillText('Pembeli bisa memilih lagu di meja DJ (tekan E)', mid, 520); }
+    const ink = '#1a1917', soft = 'rgba(26,25,23,.68)'; g.fillStyle = '#ece6da'; g.fillRect(0, 0, W2, H2); g.textBaseline = 'middle';
+    if (cur && djScr && djScr.live) { const y = H2 - 38; g.textAlign = 'left'; g.fillStyle = soft; g.font = 'italic 27px ' + serif; g.fillText('Now playing', 30, y); const nx = 30 + g.measureText('Now playing').width + 22; g.fillRect(nx, y - 13, 1.5, 26);
+      g.fillStyle = ink; g.font = '28px ' + serif; g.fillText(fitT(g, cur.title, W2 - nx - 50), nx + 22, y); djTx.needsUpdate = true; return; }
+    g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(22, 22, W2 - 44, H2 - 44); g.textAlign = 'center';
+    g.fillStyle = ink; g.font = '34px ' + serif; spaced(g, 'DJ SET', mid, 100, 14); g.fillRect(mid - 90, 134, 180, 1.5);
+    if (cur) { g.font = 'italic 34px ' + serif; g.fillText('Now playing', mid, 210); g.font = '62px ' + serif; g.fillText(fitT(g, cur.title, W2 - 150), mid, 300);
+      g.fillStyle = soft; g.font = '34px ' + serif; g.fillText(fitT(g, 'dipilih oleh ' + cur.by, W2 - 160), mid, 385);
+      g.font = 'italic 31px ' + serif; g.fillText(fitT(g, s.q && s.q.length ? `Berikutnya: ${s.q[0].title}${s.q.length > 1 ? ` (+${s.q.length - 1})` : ''}` : 'Antrean kosong, pembeli bisa menambah lagu', W2 - 140), mid, 520); }
+    else { g.font = '64px ' + serif; g.fillText('Belum ada lagu DJ', mid, 290); g.fillStyle = soft; g.font = '36px ' + serif;
+      g.fillText('Area VIP mengikuti musik utama', mid, 380); g.font = 'italic 32px ' + serif; g.fillText('Pembeli bisa memilih lagu di meja DJ (tekan E)', mid, 520); }
     djTx.needsUpdate = true; }
   // ---------- AREA VIP (belakang pojok kopi, barat laut): pagar besi + celah masuk, rambu elegan, DJ SET ----------
   { const FZ = W.N - .25, FX = W.L - .25, [g0, g1] = VIP.gz;
     wall(COFFEE.xR, W.N - .5, W.R + .5, W.N, PH); wall(W.R, W.N, W.R + .5, W.S + .5, PH); wall(W.L - .5, VIP.cw, W.L, W.S, PH);   // tembok bata keliling (yang bisa dilukis tetap)
-    /* tembok VIP: bata arang + lis emas di puncak & kaki */
-    const vbM = mat(0xffffff, { map: toTex(paint(256, 256, (g, W2) => { g.fillStyle = '#26262a'; g.fillRect(0, 0, W2, W2); for (let r = 0; r < 8; r++) for (let x = -64; x < W2 + 64; x += 64) { const l = 13 + rnd() * 5; g.fillStyle = `hsl(${225 + rnd() * 20},${5 + rnd() * 4}%,${l + 6}%)`; g.fillRect(x + (r % 2) * 32 + 1.5, r * 32 + 1.5, 61, 29); } }), 1, 1, true) });
-    [[VIP.x0 - .5, VIP.z0 - .5, VIP.x1 + .5, VIP.z0], [VIP.x1, VIP.z0, VIP.x1 + .5, W.N - .5], [VIP.x0 - .5, VIP.z0, VIP.x0, VIP.zb + .5], [VIP.x0, VIP.zb, VW, VIP.zb + .5]].forEach(([a, b2, c2, d]) => { wall(a, b2, c2, d, PH, vbM);
-      box(c2 - a + .14, .035, d - b2 + .14, 0xd4b062, (a + c2) / 2, PH - .02, (b2 + d) / 2).material = basic({ color: 0xd4b062 }); });
+    /* v88: VIP memakai gaya ruang toko: tembok blok krem terang, lantai ubin abu-abu, perabot hitam */
+    const vbM = mat(0xffffff, { map: toTex(paint(512, 512, (g, W2) => { g.fillStyle = '#f0e6d3'; g.fillRect(0, 0, W2, W2); for (let r = 0; r < 4; r++) for (let x = -1; x < 2; x++) { const l = rnd() * 7 - 3, ox = x * 256 + (r % 2) * 128; g.fillStyle = `rgb(${240 + l | 0},${230 + l | 0},${211 + l | 0})`; g.fillRect(ox, r * 128, 256, 128); }
+        for (let n = 0; n < 900; n++) { g.fillStyle = `rgba(${rnd() < .5 ? '90,80,65' : '255,250,240'},${rnd() * .08})`; g.fillRect(rnd() * W2, rnd() * W2, 2, 2); }
+        g.fillStyle = 'rgba(120,110,95,.55)'; for (let r = 0; r < 4; r++) { g.fillRect(0, r * 128, W2, 2); for (let x = 0; x < 2; x++) g.fillRect(x * 256 + (r % 2) * 128, r * 128, 2, 128); } }), 1, 1, true) });
+    [[VIP.x0 - .5, VIP.z0 - .5, VIP.x1 + .5, VIP.z0], [VIP.x1, VIP.z0, VIP.x1 + .5, W.N - .5], [VIP.x0 - .5, VIP.z0, VIP.x0, VIP.zb + .5], [VIP.x0, VIP.zb, VW, VIP.zb + .5]].forEach(([a, b2, c2, d]) => { wall(a, b2, c2, d, PH, vbM, false);
+      box(c2 - a + .1, .14, d - b2 + .1, 0x8f887b, (a + c2) / 2, PH + .07, (b2 + d) / 2); });
     const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     const rambuT = tex(512, 400, (g, W2, H2) => { g.clearRect(0, 0, W2, H2); g.fillStyle = '#0d0d0f'; rr(g, 0, 0, W2, H2, 34); g.fill();
       g.strokeStyle = GOLD; g.lineWidth = 8; rr(g, 16, 16, W2 - 32, H2 - 32, 24); g.stroke(); g.lineWidth = 2; rr(g, 30, 30, W2 - 60, H2 - 60, 16); g.stroke();
@@ -243,10 +244,10 @@ export function createExt(c) {
     { const pm = new T.Mesh(new T.PlaneGeometry(.92, .72), basic({ map: rambuT, transparent: true })); pm.position.set(FX + .08, 1.65, g1 + .75); pm.rotation.y = Math.PI / 2; outG.add(pm);   // rambu elegan di pagar, samping celah masuk
       const bk = box(.95, .75, .03, 0x0d0d0f, FX + .05, 1.65, g1 + .75); bk.rotation.y = Math.PI / 2; }
     // lantai VIP (beton gelap berbintik) + lampu gantung
-    const vflCv = paint(512, 512, (g, W2) => { for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { g.save(); g.beginPath(); g.rect(i * 256, j * 256, 256, 256); g.clip(); g.fillStyle = (i + j) % 2 ? '#1d1d21' : '#232328'; g.fillRect(i * 256, j * 256, 256, 256);
-        for (let n = 0; n < 7; n++) { let x = i * 256 + rnd() * 256, y = j * 256 + rnd() * 256, d = rnd() * 6.28; g.strokeStyle = `rgba(${rnd() < .3 ? '212,176,98' : '225,225,235'},${.05 + rnd() * .12})`; g.lineWidth = .6 + rnd() * 1.4; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { d += (rnd() - .5) * 1.1; x += Math.cos(d) * 26; y += Math.sin(d) * 26; g.lineTo(x, y); } g.stroke(); } g.restore(); }   // urat marmer
-      g.fillStyle = 'rgba(212,176,98,.55)'; [0, 256].forEach(p => { g.fillRect(0, p, W2, 1.6); g.fillRect(p, 0, 1.6, W2); }); });
-    const vf = (x0, z0, x1, z1) => plane(x1 - x0, z1 - z0, (x0 + x1) / 2, .012, (z0 + z1) / 2, mat(0xffffff, { map: toTex(vflCv, (x1 - x0) / 4, (z1 - z0) / 4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const vflCv = paint(512, 512, (g, W2) => { for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const l = 104 + (rnd() * 12 | 0); g.fillStyle = `rgb(${l},${l - 2},${l + 6})`; g.fillRect(i * 256, j * 256, 256, 256); }
+      for (let n = 0; n < 1500; n++) { g.fillStyle = `rgba(${rnd() < .5 ? '40,40,46' : '190,188,196'},${rnd() * .16})`; g.fillRect(rnd() * W2, rnd() * W2, 1 + rnd() * 2, 1 + rnd() * 2); }
+      g.fillStyle = '#48464d'; [0, 256].forEach(p => { g.fillRect(0, p, W2, 9); g.fillRect(p, 0, 9, W2); }); });
+    const vf = (x0, z0, x1, z1) => plane(x1 - x0, z1 - z0, (x0 + x1) / 2, .012, (z0 + z1) / 2, mat(0xffffff, { map: toTex(vflCv, (x1 - x0) / 2.4, (z1 - z0) / 2.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     vf(VIP.x0, VIP.z0, VIP.x1, W.N - .5); vf(VIP.x0, W.N - .5, VW, VIP.zb);
     { const bulbs = []; [VIP.z0 + 4, VIP.z0 + 9, VIP.z0 + 14].forEach(z => { const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40, x = VIP.x0 + .1 + t * (VS - .2), y = 4.3 - Math.sin(Math.PI * t) * 1.1; pts.push(new T.Vector3(x, y, z)); if (i % 2) bulbs.push([x, y - .08, z]); }
         outG.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0x151515 }))); });
@@ -255,34 +256,29 @@ export function createExt(c) {
       const im = new T.InstancedMesh(new T.SphereGeometry(.07, 8, 6), basic({ color: 0xffd98a }), bulbs.length), o = new T.Object3D();
       bulbs.forEach(([x, y, z], i) => { o.position.set(x, y, z); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.instanceMatrix.needsUpdate = true; outG.add(im); }
     // meja tinggi lounge
-    [[-8, -27], [-3, -31.5], [1.5, -26], [-12, -33]].forEach(([x, z]) => { cyl(.44, .44, .018, 0xd4b062, x, 1.05, z, outG, 24); cyl(.42, .42, .05, 0x111114, x, 1.08, z, outG, 20); cyl(.04, .04, 1.05, 0x8a7440, x, .54, z, outG, 8); cyl(.25, .25, .03, 0x111114, x, .015, z, outG, 16); solidBox(x - .3, z - .3, x + .3, z + .3); });
+    [[-8, -27], [-3, -31.5], [1.5, -26], [-12, -33]].forEach(([x, z]) => { cyl(.42, .42, .05, 0xece6da, x, 1.08, z, outG, 24); cyl(.04, .04, 1.05, 0x151515, x, .54, z, outG, 8); cyl(.25, .25, .03, 0x111114, x, .015, z, outG, 16); solidBox(x - .3, z - .3, x + .3, z + .3); });
     // ---------- DJ SET (pojok barat laut) ----------
     const bx = DJ.x, bz = DJ.z - 5.3, sz = 4.4, s0 = bz + sz / 2;
-    box(8, .35, sz, 0x18181b, bx, .175, bz); box(8.02, .05, .03, 0xd4b062, bx, .33, s0 + .01).material = basic({ color: 0xd4b062 }); solidBox(bx - 4, bz - sz / 2, bx + 4, s0);
-    const gold = (w, h, d, x, y, z) => { const m = box(w, h, d, 0xd4b062, x, y, z); m.material = basic({ color: 0xd4b062 }); return m; };
-    box(8.6, .17, .6, 0x141417, bx, .085, s0 + .3); gold(8.62, .02, .02, bx, .165, s0 + .6); solidBox(bx - 4.3, s0, bx + 4.3, s0 + .6);      // anak tangga panggung
-    // meja DJ: panel hitam, bilah emas tegak, papan nama serif
-    box(3.1, 1, .8, 0x0f0f11, bx, .85, bz + 1.2); box(3.24, .06, .94, 0x19191c, bx, 1.38, bz + 1.2); gold(3.26, .018, .96, bx, 1.342, bz + 1.2); gold(3.12, .03, .82, bx, .375, bz + 1.2);
-    for (let i = 0; i < 9; i++) [-1, 1].forEach(sx => gold(.022, .9, .02, bx + sx * (1.5 - i * .055), .86, bz + 1.605));
-    const ledT = tex(1024, 420, (g, W2, H2) => { g.fillStyle = '#0c0c0e'; g.fillRect(0, 0, W2, H2); const q = goldG(g, 0, 0, W2, H2); g.strokeStyle = q; g.lineWidth = 4; g.strokeRect(10, 10, W2 - 20, H2 - 20); g.lineWidth = 1.5; g.strokeRect(22, 22, W2 - 44, H2 - 44);
-      g.fillStyle = q; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '150px ' + serif; spaced(g, 'DJ SET', W2 / 2, 185, 22); g.fillRect(W2 / 2 - 150, 292, 300, 2); g.font = '40px ' + serif; spaced(g, 'FVCKTHERULES', W2 / 2, 340, 12); });
-    const led = new T.Mesh(new T.PlaneGeometry(1.9, .78), basic({ map: ledT })); led.position.set(bx, .86, bz + 1.615); outG.add(led);
-    [-1, 1].forEach(sx => { cyl(.23, .23, .03, 0xb8954c, bx + sx * .8, 1.42, bz + 1.2, outG, 28); cyl(.21, .21, .03, 0x121214, bx + sx * .8, 1.435, bz + 1.2, outG, 28); cyl(.07, .07, .012, 0xd4b062, bx + sx * .8, 1.455, bz + 1.2, outG, 16); });
-    box(.55, .07, .45, 0x202024, bx, 1.44, bz + 1.2); [[-.15, 0], [0, 0], [.15, 0]].forEach(([dx]) => box(.03, .03, .2, 0xd4b062, bx + dx, 1.49, bz + 1.2));
-    // speaker ramping dengan cincin emas
-    [-1, 1].forEach(sx => { const x = bx + sx * 3.3; box(.86, 2.3, .7, 0x101012, x, 1.5, bz + .9); gold(.88, .02, .72, x, 2.66, bz + .9); gold(.88, .02, .72, x, .36, bz + .9);
-      [[.98, .29], [1.68, .29], [2.24, .15]].forEach(([y, r]) => { const f = (rad, col, d) => { cyl(rad, rad, .03, col, x, y, bz + 1.25 + d, outG, 28).rotation.x = Math.PI / 2; }; f(r + .025, 0xb8954c, .005); f(r, 0x1b1b1f, .012); f(r * .34, 0x2f2f35, .02); }); });
-    // rangka hitam + lampu sorot putih hangat (berkas cahaya tipis)
-    [-1, 1].forEach(sx => box(.12, 4.7, .12, 0x161618, bx + sx * 3.95, 2.5, bz - 1.2)); box(8.02, .12, .12, 0x161618, bx, 4.85, bz - 1.2); gold(8.04, .018, .13, bx, 4.785, bz - 1.2);
-    const beamT = tex(32, 128, (g, W2, H2) => { const q = g.createLinearGradient(0, 0, 0, H2); q.addColorStop(0, 'rgba(255,226,170,.5)'); q.addColorStop(1, 'rgba(255,226,170,0)'); g.fillStyle = q; g.fillRect(0, 0, W2, H2); });
-    const beamM = basic({ map: beamT, transparent: true, depthWrite: false, side: T.DoubleSide, opacity: .35, fog: false });
-    [-3.3, -2.9, 2.9, 3.3].forEach(dx => { const p = cyl(.09, .12, .24, 0x101012, bx + dx, 4.62, bz - 1.05, outG, 12); p.rotation.x = .35; cyl(.085, .085, .02, 0xffe2aa, bx + dx, 4.5, bz - 1, outG, 12).material = basic({ color: 0xffe2aa }); });
-    { const P = [], U = [], I = []; [-3.1, 3.1].forEach((dx, n) => { const y0 = 4.48, y1 = .4, w0 = .1, w1 = .75, z = bz - .95, zz = bz + .1; P.push(bx + dx - w0, y0, z, bx + dx + w0, y0, z, bx + dx + w1, y1, zz, bx + dx - w1, y1, zz); U.push(0, 1, 1, 1, 1, 0, 0, 0); const k = n * 4; I.push(k, k + 1, k + 2, k, k + 2, k + 3); });
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const m = new T.Mesh(g, beamM); m.renderOrder = 6; outG.add(m); }
-    // cemara pot di kiri-kanan panggung
-    [-5, 5].forEach(dx => { const x = bx + dx, z = bz + 1.3; if (x < VIP.x0 + .5) return; box(.6, .6, .6, 0x121214, x, .3, z); gold(.62, .02, .62, x, .59, z); [[.42, 1.1, 1.05], [.34, .95, 1.6], [.24, .8, 2.1]].forEach(([r, h, y]) => cyl(.02, r, h, 0x1f3d2b, x, y, z, outG, 12)); solidBox(x - .35, z - .35, x + .35, z + .35); });
+    const INK = 0x151515, KREM = 0xe4dccd;
+    box(8, .35, sz, 0xb9b0a1, bx, .175, bz); box(8.04, .05, sz + .04, KREM, bx, .335, bz); solidBox(bx - 4, bz - sz / 2, bx + 4, s0);
+    box(8.6, .17, .6, 0xa59c8e, bx, .085, s0 + .3); box(8.64, .03, .62, KREM, bx, .16, s0 + .31); solidBox(bx - 4.3, s0, bx + 4.3, s0 + .6);      // anak tangga panggung
+    // meja DJ krem: bilah hitam tegak + papan nama
+    box(3.1, 1, .8, KREM, bx, .86, bz + 1.2); box(3.24, .06, .94, INK, bx, 1.38, bz + 1.2); box(3.14, .06, .84, INK, bx, .39, bz + 1.2);
+    for (let i = 0; i < 6; i++) [-1, 1].forEach(sx => box(.03, .9, .02, INK, bx + sx * (1.49 - i * .085), .87, bz + 1.605));
+    const ledT = tex(1024, 420, (g, W2, H2) => { g.fillStyle = '#151515'; g.fillRect(0, 0, W2, H2); g.fillStyle = CREAM; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '150px ' + serif; spaced(g, 'DJ SET', W2 / 2, 180, 22); g.fillRect(W2 / 2 - 150, 290, 300, 2); g.font = '40px ' + serif; spaced(g, 'FVCKTHERULES', W2 / 2, 338, 12); });
+    const led = new T.Mesh(new T.PlaneGeometry(1.9, .78), basic({ map: ledT })); led.position.set(bx, .87, bz + 1.615); outG.add(led);
+    [-1, 1].forEach(sx => { cyl(.23, .23, .03, 0x9a958c, bx + sx * .8, 1.42, bz + 1.2, outG, 28); cyl(.21, .21, .03, 0x1b1b1d, bx + sx * .8, 1.435, bz + 1.2, outG, 28); cyl(.07, .07, .012, 0xe9e4d8, bx + sx * .8, 1.455, bz + 1.2, outG, 16); });
+    box(.55, .07, .45, 0x3a3a3e, bx, 1.44, bz + 1.2); [[-.15, 0], [0, 0], [.15, 0]].forEach(([dx]) => box(.03, .03, .2, 0xe9e4d8, bx + dx, 1.49, bz + 1.2));
+    // speaker hitam ramping (kontras di depan tembok krem)
+    [-1, 1].forEach(sx => { const x = bx + sx * 3.3; box(.86, 2.3, .7, 0x1f1f22, x, 1.5, bz + .9);
+      [[.98, .29], [1.68, .29], [2.24, .15]].forEach(([y, r]) => { const f = (rad, col, d) => { cyl(rad, rad, .03, col, x, y, bz + 1.25 + d, outG, 28).rotation.x = Math.PI / 2; }; f(r + .025, 0x8d8982, .005); f(r, 0x303035, .012); f(r * .34, 0x6b6963, .02); }); });
+    // rangka hitam seperti rak kaos + lampu garis putih hangat seperti di plafon toko
+    [-1, 1].forEach(sx => box(.1, 4.7, .1, INK, bx + sx * 3.95, 2.5, bz - 1.2)); box(8, .1, .1, INK, bx, 4.85, bz - 1.2);
+    [-3.3, 3.3].forEach(dx => { box(.1, .06, 1.5, INK, bx + dx, 4.82, bz - .5); box(.07, .04, 1.5, 0xfff6e8, bx + dx, 4.77, bz - .5).material = basic({ color: 0xfff6e8 }); });
+    // cemara pot putih di kiri-kanan panggung
+    [-5, 5].forEach(dx => { const x = bx + dx, z = bz + 1.3; if (x < VIP.x0 + .5) return; box(.6, .6, .6, 0xefeae0, x, .3, z); box(.5, .02, .5, 0x4a3a2c, x, .605, z); [[.42, 1.1, 1.05], [.34, .95, 1.6], [.24, .8, 2.1]].forEach(([r, h, y]) => cyl(.02, r, h, 0x4f8a55, x, y, z, outG, 12)); solidBox(x - .35, z - .35, x + .35, z + .35); });
     djCv = mkCv(1000, 620); djTx = new T.CanvasTexture(djCv); djTx.colorSpace = T.SRGBColorSpace;
-    box(5.16, 3.26, .12, 0x0b0b0d, bx, 2.95, bz - 1.5); gold(5.26, 3.36, .08, bx, 2.95, bz - 1.51); const scr = new T.Mesh(new T.PlaneGeometry(5, 3.1), basic({ map: djTx })); scr.position.set(bx, 2.95, bz - 1.43); outG.add(scr);
+    box(5.16, 3.26, .12, 0x0b0b0d, bx, 2.95, bz - 1.5);  const scr = new T.Mesh(new T.PlaneGeometry(5, 3.1), basic({ map: djTx })); scr.position.set(bx, 2.95, bz - 1.43); outG.add(scr);
     /* lubang video 16:9 (alpha 0): iframe YouTube di belakang kanvas terlihat lewat sini */
     { const vw = 4.72, vh = vw * 9 / 16, hole = new T.Mesh(new T.PlaneGeometry(vw, vh), basic({ color: 0, opacity: 0, blending: T.NoBlending, fog: false })); hole.position.set(bx, 2.95 + 1.55 - .06 - vh / 2, bz - 1.415); outG.add(hole);
       djScr = createDJScreen({ T, cv: c.cv, mesh: hole, w: vw, h: vh, onLive: () => drawDJ(djS) }); ext.djScr = djScr; }
@@ -360,7 +356,7 @@ export function createExt(c) {
   const boardObjs = BOARDS.map(b => {
     const g = new T.Group(), o = { b, wall: c.wallApi ? c.wallApi(b.id) : null, dirty: true, last: 0, cv: null, tx: null };
     [-.55, .55].forEach(dx => cyl(.04, .04, 2.7, 0x2b2b2b, dx, 1.35, -.08, g, 8)); box(1.36, 1.96, .08, 0x1b1b1e, 0, 1.55, 0, g);
-    o.panel = new T.Mesh(new T.PlaneGeometry(1.2, 1.8), basic({ color: 0xc9ced3 })); o.panel.position.set(0, 1.55, .05); g.add(o.panel); sign('STIKER AREA', 1.36, .3, 0, 2.7, .02, '#111', '#f3efe6', g);
+    o.panel = new T.Mesh(new T.PlaneGeometry(1.2, 1.8), basic({ color: 0xc9ced3 })); o.panel.position.set(0, 1.55, .05); g.add(o.panel); sign(b.vip ? 'STIKER VIP' : 'STIKER AREA', 1.36, .3, 0, 2.7, .02, '#111', '#f3efe6', g);
     g.position.set(b.x, 0, b.z); g.rotation.y = b.face === 'n' ? Math.PI : 0; outG.add(g); solidBox(b.x - .72, b.z - .25, b.x + .72, b.z + .25); if (o.wall) { o.wall.onChange(() => { o.dirty = true; }); if (o.wall.onError) o.wall.onError(m => warnWall(m, b.id)); } return o; });
   function paintBoard(o) {
     const n = o.wall && o.wall.pieces ? o.wall.pieces.length : 0; if (!n && !o.cv) return;
@@ -369,8 +365,8 @@ export function createExt(c) {
   }
   const allWalls = () => SURFS.map(w => w.wall).concat(boardObjs.map(o => o.wall)).filter(Boolean);
   /* v85: 8 tembok VIP baru dipantau (unduh + lukis) saat pemain di area kopi / VIP, bukan sejak masuk outdoor */
-  let vipLive = false; const vipWall = w => SURFS.some(sf => sf.vip && sf.wall === w);
-  const vipNear = pl => { const on = vipLive ? pl.x < COFFEE.xR + 7 : pl.x < COFFEE.xR + 3; if (on === vipLive) return; vipLive = on; SURFS.forEach(sf => { if (sf.vip && sf.wall) { if (on) { sf.wall.start(); sf.dirty = true; } else { sf.wall.stop(); baker.release(sf); } } }); ordT = 0; };
+  let vipLive = false; const vipWall = w => SURFS.some(sf => sf.vip && sf.wall === w) || boardObjs.some(o => o.b.vip && o.wall === w);
+  const vipNear = pl => { const on = vipLive ? pl.x < COFFEE.xR + 7 : pl.x < COFFEE.xR + 3; if (on === vipLive) return; vipLive = on; SURFS.forEach(sf => { if (sf.vip && sf.wall) { if (on) { sf.wall.start(); sf.dirty = true; } else { sf.wall.stop(); baker.release(sf); } } }); boardObjs.forEach(o => { if (o.b.vip && o.wall) { if (on) { o.wall.start(); o.dirty = true; } else o.wall.stop(); } }); ordT = 0; };
   /* satu langkah kecil per frame: tembok terdekat dulu; saat jari sedang menyemprot, pemuatan tembok ditunda supaya goresan tetap mulus */
   let order = SURFS, ordT = 0, paintT = 0; const surfD = (sf, p) => { const s = clamp((p.x - sf.ox) * sf.ux + (p.z - sf.oz) * sf.uz, 0, sf.len); return Math.hypot(p.x - sf.ox - sf.ux * s, p.z - sf.oz - sf.uz * s); };
   function paintSome() {
@@ -704,7 +700,7 @@ export function createExt(c) {
     { x: 18.6, z: EZ - 1.1, lim: 1.3, t: 'PRESS E · CERMIN · COBA KAOS', go: tryStall },
     { x: 16.2, z: EZ - 1.3, lim: 1.6, t: 'PRESS E · KAOS PRE ORDER', go: tryStall },
     { x: EX - 1.3, z: 4, lim: 1.6, t: 'PRESS E · KAOS READY STOCK', go: tryStall },
-    ...BOARDS.map((b, i) => ({ x: b.x, z: b.z + (b.face === 's' ? 1.6 : -1.6), lim: 1.5, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: boardObjs[i].wall }) : c.toast('Editor stiker: segera') })),
+    ...BOARDS.map((b, i) => ({ x: b.x, z: b.z + (b.face === 's' ? 1.6 : -1.6), lim: 1.5, t: () => 'PRESS E · TEMPEL STIKER' + (b.vip && !buyerOk ? ' 🔒' : ''), go: () => b.vip ? vipOnly('stiker', () => c.openSticker && c.openSticker({ wall: boardObjs[i].wall })) : c.openSticker ? c.openSticker({ wall: boardObjs[i].wall }) : c.toast('Editor stiker: segera') })),
     { zn: 'house', x: HX + 1.2, z: 3.0, lim: 1.4, t: 'PRESS E · KELUAR', go: goHouseIn },
     { zn: 'house', x: HX + 6.5, z: RZ[0] + 1.6, lim: 2.2, t: 'PRESS E · TEMPEL STIKER', go: () => c.openSticker ? c.openSticker({ wall: sWall }) : c.toast('Editor stiker: segera') },
     { zn: 'house', x: HX + 10.4, z: RZ[0] + 1.6, lim: 1.4, t: 'PRESS E · COBA KAOS', go: () => { trk('cermin', 'rumah poster'); const PM = c.getPM(), pl = c.getPl(); const run = () => { pl.x = HX + 10.4; pl.z = -2.3; pl.ry = Math.PI; pl.moving = false; PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry; if (c.tryOn) c.tryOn.open(); else c.toast('Coba kaos belum siap'); }; ext.cross(run, { dur: 700, zoom: .03 }); } }];
@@ -713,15 +709,20 @@ export function createExt(c) {
   let buyerOk = false, buyerBusy = false;
   if (c.profile && c.profile.onAuth) c.profile.onAuth(u => { buyerOk = false; if (u) c.profile.isBuyer().then(v => { buyerOk = v; }); });
   const vipNotice = k => c.vipNotice ? c.vipNotice(k) : c.toast('Area interaksi khusus pembeli. Login menggunakan email yang dipakai saat membeli.');
-  async function vipSpray(sf) {
+  async function vipOnly(kind, go) {
     const pr = c.profile; if (buyerBusy) return;
     if (pr && pr.user && !buyerOk) { buyerBusy = true; c.toast('Mengecek pesananmu…'); try { buyerOk = await pr.isBuyer(true); } finally { buyerBusy = false; } }
-    if (!buyerOk) { trk('vip', pr && pr.user ? 'bukan pembeli' : 'perlu login'); vipNotice('grafiti'); return; }
-    trk('vip', 'melukis'); startSpray(sf); }
+    if (!buyerOk) { trk('vip', pr && pr.user ? 'bukan pembeli' : 'perlu login'); vipNotice(kind); return; }
+    trk('vip', kind === 'grafiti' ? 'melukis' : kind); go(); }
+  const vipSpray = sf => vipOnly('grafiti', () => startSpray(sf));
+  /* video layar DJ juga menyala dari luar VIP (pojok kopi & sekitarnya) saat cukup dekat; dari luar menunggu grafiti selesai dimuat dulu supaya tidak berebut */
+  let djOn = false, djT = 0;
+  const djNear = (pl, iv) => { const n = iv || Math.hypot(pl.x - DJ.x, pl.z - DJ.z + 6.7) < (djT ? 41 : 36), now = performance.now(); if (!n) djT = 0; else if (!djT) djT = now;
+    djOn = n && (iv || djOn || !ext.loading && now - djT > 1500 || now - djT > 12000); if (c.dj && c.dj.setNear) c.dj.setNear(n); if (djScr) djScr.setOn(djOn); };
   const openDJ = () => { trk('vip', 'dj set'); if (c.dj) c.dj.open(); else c.toast('DJ SET belum siap'); };
   const near = () => { const pl = c.getPl(); let b = null, bd = 1e9; SPOTS.forEach(s => { if ((s.zn || 'out') !== st.zone) return; let d;
     if (s.box) { const [a, b2, cc, dd] = s.box; if (pl.x < a || pl.x > cc || pl.z < b2 || pl.z > dd) return; d = 5; } else { d = Math.hypot(pv(s.x) - pl.x, pv(s.z) - pl.z); if (d >= s.lim) return; }
-    if (d < bd) { b = s; bd = d; } });
+    if (d < bd) { b = typeof s.t === 'function' ? { ...s, t: s.t() } : s; bd = d; } });
     if (st.zone === 'out') outHangers.forEach(h => { const d = Math.hypot(h.x - pl.x, h.z - pl.z); if (d < 1.5 && d < bd) { b = { t: 'PRESS E · ' + String(h.p.name).toUpperCase() + ' · ' + (c.rp ? c.rp(h.p.priceN) : ''), go: () => c.openProduct && c.openProduct(h.p.id) }; bd = d; } });
     if (st.zone === 'out' && !sp) { const d = Math.hypot(DJ.x - pl.x, DJ.z - pl.z); if (d < 2.6 && d < bd) { b = { t: 'PRESS E · DJ SET' + (buyerOk ? '' : ' 🔒'), go: openDJ }; bd = d; } }
     if (st.zone === 'out' && !sp && !inPop(pl)) SURFS.forEach(sf => { if (sf.field) return; const dx = pl.x - sf.ox, dz = pl.z - sf.oz, dd = dx * sf.nx + dz * sf.nz, ss = dx * sf.ux + dz * sf.uz;                 // di depan tembok (maks 3,2 m): boleh melukis
@@ -788,7 +789,7 @@ export function createExt(c) {
   ext.leave = function () {
     if (ext.active) trk('outdoor', 'kembali ke toko');
     if (dock) { dock.style.display = 'none'; dockKey = ''; }
-    ext.active = false; if (c.dj) c.dj.setVip(false); if (djScr) djScr.setOn(false); bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
+    ext.active = false; djOff(); bodyCls('infield', false); bodyCls('inpen', false); if (pen.active) { pen.active = false; mark.visible = false; hudOn(false); } auto = null; if (sitS) { sitRestore(); c.getPM().g.position.y = 0; sitS = null; } if (sp) sprayDestroy(); allWalls().forEach(w => w.stop()); if (sWall) sWall.stop(); c.setPrompt(null);
     if (saved) { cam.near = saved.near; cam.far = saved.far; saved = null; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); } const PM = c.getPM(); PM.g.visible = true;
   };
   const animDoors = dt => {
@@ -814,7 +815,7 @@ export function createExt(c) {
     if (spd > .02) { pl.x += st.vx * dt; pl.z += st.vz * dt; }
     if (spd > .5) { let da = Math.atan2(st.vx, st.vz) - pl.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); pl.ry += da * Math.min(1, dt * 11); }
     if (pl.moving) { const w0 = pl.walk; pl.walk += dt * 2.2 * spd; if (c.beep && Math.floor(w0 / Math.PI) !== Math.floor(pl.walk / Math.PI)) c.beep('step'); }
-    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); vipNear(pl); const iv = inVip(pl); if (c.dj) c.dj.setVip(iv); if (djScr) djScr.setOn(iv); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
+    if (st.zone === 'out') { pushOut(pl, solids); clampOut(pl); vipNear(pl); const iv = inVip(pl); if (c.dj) c.dj.setVip(iv); djNear(pl, iv); } else { const bd = BOUNDS[st.zone]; pl.x = clamp(pl.x, bd[0], bd[2]); pl.z = clamp(pl.z, bd[1], bd[3]); }
     PM.g.position.set(pl.x, 0, pl.z); PM.g.rotation.y = pl.ry;
     if (st.zone === 'out') {                                          // bola bebas: terdorong pemain, fisika 3D, dikurung di lapangan
       const b = st.ball, bx = b.x - pl.x, bz = b.z - pl.z, db = Math.hypot(bx, bz); if (db < .6 && pl.moving && db > 1e-3) { b.vx += bx / db * 40 * dt; b.vz += bz / db * 40 * dt; }
@@ -874,6 +875,7 @@ export function createExt(c) {
   ext.resize = function () { cam.aspect = c.cv.clientWidth / Math.max(1, c.cv.clientHeight); st.baseFov = clamp(2 * Math.atan(Math.tan(75 * Math.PI / 360) / cam.aspect) * 180 / Math.PI, 62, 95); cam.fov = st.baseFov + st.fovKick; cam.updateProjectionMatrix(); };
   ext.decorateStore = () => {};
   ext.beforePhoto = () => { sky.position.copy(cam.position); blob.visible = false; };
+  const djOff = () => { djOn = false; djT = 0; if (c.dj) { c.dj.setVip(false); if (c.dj.setNear) c.dj.setNear(false); } if (djScr) djScr.setOn(false); };
   ext.setZone = setZone; ext.drawDJ = drawDJ;
   /* pemanasan: tekstur & shader adegan luar dikirim ke GPU sedikit demi sedikit saat browser senggang (selagi pemain di dalam toko),
      supaya saat masuk outdoor tidak ada satu frame berat (sebelumnya semua tekstur + shader diunggah sekaligus di frame pertama). */

@@ -5,7 +5,7 @@ export const VIP_MSG = 'Area interaksi khusus pembeli. Login menggunakan email y
 export const VIP_VISIT = 'Anda hanya bisa mengunjungi. Silakan keluar dari area VIP jika mau grafiti.';
 
 export function createDJ({ api = DJ_API, music, profile, show, closePanel, esc, toast, trk = () => { }, openProfile }) {
-  let st = null, skew = 0, inVip = false, timer = 0, busy = false, open = false, msg = '', msgErr = false;
+  let st = null, skew = 0, inVip = false, near = false, timer = 0, busy = false, open = false, msg = '', msgErr = false;
   const subs = new Set();
   const post = (path, body, tok) => fetch(api + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(body) })
     .then(async r => { let j = {}; try { j = await r.json(); } catch { } if (!r.ok) throw new Error(j.error || 'Gagal (' + r.status + ')'); return j; });
@@ -15,8 +15,8 @@ export function createDJ({ api = DJ_API, music, profile, show, closePanel, esc, 
     st = j; apply(); subs.forEach(f => { try { f(st); } catch (e) { } }); if (open) render();
   }
   async function poll() { try { const t0 = Date.now(), r = await fetch(api + '/dj', { cache: 'no-store' }), j = await r.json(); set(j, t0, Date.now()); } catch (e) { } }
-  function apply() { if (!music || !music.setOverride) return; const c = inVip && st && st.cur; music.setOverride(c ? { id: c.id, v: c.v, at: c.at, title: c.title, skew } : null); }
-  function loop() { clearTimeout(timer); if (!inVip && !open) return; timer = setTimeout(() => { poll().finally(loop); }, 5000); }
+  function apply() { if (!music || !music.setOverride) return; const c = inVip && st && st.cur; try { music.setOverride(c ? { id: c.id, v: c.v, at: c.at, title: c.title, skew } : null); } catch (e) { console.warn('dj', e); } }   // dipanggil dari loop gambar: gangguan pemutar tidak boleh menghentikan game
+  function loop() { clearTimeout(timer); if (!inVip && !open && !near) return; timer = setTimeout(() => { (document.hidden ? Promise.resolve() : poll()).finally(loop); }, inVip || open ? 5000 : 10000); }   /* near = layar DJ terlihat dari luar VIP: cukup tahu lagunya */
   if (music && music.on) music.on({
     dur: (o, d) => { if (st && st.cur && st.cur.id === o.id && !st.cur.dur) { st.cur.dur = d; post('/dj/dur', { id: o.id, dur: Math.round(d) }).then(j => set(j)).catch(() => { }); } },
     ended: () => setTimeout(poll, 1500),
@@ -63,6 +63,7 @@ export function createDJ({ api = DJ_API, music, profile, show, closePanel, esc, 
     get state() { return st; }, get skew() { return skew; },
     onState(f) { subs.add(f); if (st) f(st); return () => subs.delete(f); },
     setVip(b) { b = !!b; if (b === inVip) return; inVip = b; if (b) { trk('vip', 'masuk'); poll(); } apply(); loop(); },
+    setNear(b) { b = !!b; if (b === near) return; near = b; if (b && !inVip) poll(); loop(); },
     open() { open = true; msg = ''; show('DJ SET · VIP', '<div id="djBox"><p>Memuat antrean…</p></div>'); render(); poll(); loop(); if (profile && profile.user) isBuyer(true).then(() => open && render()); },
     notice(kind) {                                     // pesan untuk non-pembeli yang mencoba melukis / memutar lagu di area VIP
       const u = profile && profile.user;

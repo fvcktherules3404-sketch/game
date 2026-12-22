@@ -88,7 +88,7 @@ export function createProfile(o = {}) {
     }
     const L = P.orders, paid = L ? L.some(isPaid) : null;
     const badge = paid == null ? '<div class="pf-badge no"><i>⏳</i><div><b>Mengecek pesanan…</b></div></div>'
-      : paid ? '<div class="pf-badge ok"><i>✓</i><div><b>PEMBELI</b>Kamu bisa melukis tembok & memutar lagu DJ SET di Area VIP game (masuk lewat gerbang pagar di tembok utara / timur).</div></div>'
+      : paid ? '<div class="pf-badge ok"><i>✓</i><div><b>PEMBELI</b>Kamu bisa melukis tembok, menempel stiker & memutar lagu DJ SET di Area VIP game (masuk lewat celah pagar di area kopi).</div></div>'
       : '<div class="pf-badge no"><i>🔒</i><div><b>Belum ada pesanan yang dibayar</b>Area VIP boleh dikunjungi semua orang; melukis & DJ SET khusus pembeli (minimal DP).</div></div>';
     const list = L == null ? '<div class="pf-ord"><small>Memuat riwayat…</small></div>' : !L.length ? '<div class="pf-ord"><small>Belum ada pesanan di akun ini.</small></div>'
       : L.slice(0, 30).map(x => { const s = ST[String(x.status || '').toLowerCase()] || [x.status || '-', 'no']; return `<div class="pf-ord"><div class="r"><code>${esc(x.kodePelunasan || x.orderNo || x.id.slice(0, 8))}</code><span class="pf-st ${s[1]}">${esc(s[0])}</span></div>
