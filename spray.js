@@ -275,6 +275,8 @@ async function toBlob(strokes, box) {                   // render goresan ke PNG
 }
 // ---- pengendali goresan untuk satu tembok. sink = {reset(), begin(stk), seg(stk, dariIndeks), full(stk)} menggambar ke lapisan draf 3D ----
 const trk = (k, d, o) => { try { typeof window !== 'undefined' && window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };
+// rentang x (piksel dinding) yang tersentuh goresan; null bila kosong
+export function xRange(list) { let a = 1e9, b = -1e9; list.forEach(s => { const m = (s.size || 0) * 3 + 10; s.pts.forEach(p => { if (p[0] - m < a) a = p[0] - m; if (p[0] + m > b) b = p[0] + m; }); }); return b > a ? [a, b] : null; }
 export function createSpray(o) {
   const S = { mode: 'pen', tool: 'pilox', noz: DEF_NOZ, speed: 1, color: '#111111', alpha: 1, stab: 0, dk: 1, wmode: 'jarak', cmode: 'tetap', sizes: {}, variant: { kuas: 'normal', pena: 'bulat' }, recent: [], strokes: [], redo: [], cur: null, drip: 0, busy: false, onStroke: null, v: 0, vs: 0, w: 1, fa: 1, nb: 0, nd: 0, t: 0 };
   let W = o.W, H = o.H;
@@ -287,11 +289,11 @@ export function createSpray(o) {
   S.save = () => { try { localStorage.setItem('fvck.gx3', JSON.stringify({ ver: 6, wmode: S.wmode, cmode: S.cmode, tool: S.tool, noz: S.noz, variant: S.variant, color: S.color, alpha: S.alpha, stab: S.stab, speed: S.speed, sizes: S.sizes, recent: S.recent })); } catch (e) { } };
   S.setTool = t => { if (!TOOLS[t]) return; S.tool = t; S.size = S.sizes[sk()]; S.save(); };
   S.setNoz = n => { if (!NOZ[n]) return; S.noz = n; S.tool = 'pilox'; S.size = S.sizes[sk()]; S.save(); };
-  S.retarget = sf => { SN = []; o.wall = sf.wall; o.W = W = sf.W; o.H = H = sf.H; o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); }); };
+  S.retarget = sf => { SN = []; o.wall = sf.wall; o.W = W = sf.W; o.H = H = sf.H; o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); }); o.wall.previewRange = () => xRange(S.strokes.filter(s => s.tool === 'hapus')); };
   S.setVariant = v => { if (VARS[S.tool] && VARS[S.tool][v]) { S.variant[S.tool] = v; S.save(); } };
   let tm = 0;                                             // penghapus: segarkan lukisan lama di tembok (dibatasi ~12x/dtk)
   const refresh = () => { if (!tm && o.wall.touch) tm = setTimeout(() => { tm = 0; o.wall.touch(); }, 80); };
-  o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); });
+  o.wall.preview = g => S.strokes.forEach(s => { if (s.tool === 'hapus') drawStroke(g, s, 0); }); o.wall.previewRange = () => xRange(S.strokes.filter(s => s.tool === 'hapus'));
   S.setSize = v => { const T = range(); S.size = Math.max(T.min, Math.min(T.max, Math.round(v * 10) / 10)); S.sizes[sk()] = S.size; S.save(); };
   S.setAlpha = v => { S.alpha = Math.max(.05, Math.min(1, v)); S.save(); };
   // v76: pengaturan jarak (TIDAK disimpan: buka/refresh halaman = kembali default). Sensitivitas: makin kecil = jauh tetap tebal, baru tipis bila jauh sekali. Kunci = semprot selalu seperti di jarak itu.

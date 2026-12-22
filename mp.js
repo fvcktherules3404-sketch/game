@@ -1,5 +1,5 @@
 // mp.js - multiplayer: karakter pemain lain + goresan grafiti live.
-import { drawStroke } from './spray.js?v=64';
+import { drawStroke, xRange } from './spray.js?v=65';
 const URL_WS = 'wss://multiplayer.bolasepak.workers.dev/ws';
 
 export function createMP(o) {
@@ -12,7 +12,7 @@ export function createMP(o) {
     const sf = surf(id); if (!sf || !sf.wall) return;
     const list = [...remote.values()].filter(r => r.w === id);
     sf.wall.live = list.length ? g => list.forEach(r => { try { drawStroke(g, r.st, 0); } catch (e) { } }) : null;
-    sf.wall.touch();
+    sf.wall.liveRange = list.length ? xRange(list.map(r => r.st)) || [0, 0] : null; sf.wall.touch();
   }
   function drop(key) { const r = remote.get(key); if (r) { remote.delete(key); repaint(r.w); } }
   function leave(id) {

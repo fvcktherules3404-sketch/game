@@ -36,14 +36,15 @@ export function createWall(id, api = WALL_API) {
     const list = (j.pieces || []).map(a => ({ seq: a[0], id: a[1], kind: a[2], x: a[3], y: a[4], w: a[5], h: a[6], rot: a[7], t: a[8] })), have = new Set(list.map(p => p.id));
     for (const [pid, lp] of w.local) { if (have.has(pid)) w.local.delete(pid); else if (Date.now() - lp.at > 45000) w.local.delete(pid); else list.push(lp.p); }   // lapisan milik sendiri yang belum ada di manifest (cache) tetap tampil
     for (const k of [...w.imgs.keys()]) if (!have.has(k) && !w.local.has(k)) w.imgs.delete(k);   // lapisan yang sudah dibuang server (tertutup total / dihapus admin): lepas dari memori
-    w.pieces = list; w.pieces.forEach(load); emit(); return true;
+    w.pieces = list; if (!w.bake) w.pieces.forEach(load); emit(); return true;   // w.bake: gambar diurus wallbake.js (digambar sekali lalu dilepas)
   };
   // tambahkan lapisan yang BARU dikirim sendiri langsung ke tampilan (tanpa menunggu server), memakai gambar lokal
   w.addLocal = function (p, blob) {
     return new Promise(ok => { const im = new Image(), url = URL.createObjectURL(blob); im.onload = () => { URL.revokeObjectURL(url); w.imgs.set(p.id, im); if (!w.pieces.some(q => q.id === p.id)) { const np = { t: Date.now(), ...p }; w.pieces.push(np); w.local.set(p.id, { p: np, at: Date.now() }); } emit(); ok(); }; im.onerror = () => { URL.revokeObjectURL(url); ok(); }; im.src = url; });
   };
   let timer = 0;
-  const poll = () => w.sync().then(() => { w.fails = 0; }, e => { if (++w.fails === 2) w.errs.forEach(f => f(String(e && e.message || e))); });
+  w.loading = () => busy + q.length;                  // gambar yang masih dimuat (untuk menunda lukis ulang sampai lengkap)
+  const poll = () => typeof document !== 'undefined' && document.hidden ? null : w.sync().then(() => { w.fails = 0; }, e => { if (++w.fails === 2) w.errs.forEach(f => f(String(e && e.message || e))); });
   w.start = (ms = 8000) => { w.stop(); poll(); timer = setInterval(poll, ms); };
   w.stop = () => { clearInterval(timer); timer = 0; };
   // Gambar semua lapisan yang beririsan dengan jendela dinding (wx0,wy0,ww,wh) ke ctx berukuran (cw,ch). Urut seq = bawah ke atas.
@@ -51,7 +52,7 @@ export function createWall(id, api = WALL_API) {
     const sx = cw / ww, sy = ch / wh;
     for (const p of w.pieces) {
       if (!visibleBox(p, wx0, wy0, ww, wh)) continue;
-      const im = w.imgs.get(p.id); if (!im) continue;
+      const im = w.imgs.get(p.id); if (!im || im === true) continue;
       ctx.save(); if (p.kind === 'erase') ctx.globalCompositeOperation = 'destination-out'; ctx.translate((p.x + p.w / 2 - wx0) * sx, (p.y + p.h / 2 - wy0) * sy);
       if (p.rot) ctx.rotate(p.rot * Math.PI / 180);
       ctx.drawImage(im, -p.w * sx / 2, -p.h * sy / 2, p.w * sx, p.h * sy); ctx.restore();

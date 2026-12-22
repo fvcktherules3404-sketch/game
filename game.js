@@ -3,13 +3,13 @@ import { initPhone } from './phone.js?v=20261061';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
-import { createWall, wallAuth } from './wall.js?v=6';
+import { createWall, wallAuth } from './wall.js?v=7';
 import { createProfile } from './profile.js?v=2';
-import { createTryOn } from './tryon.js?v=49';
-import { createExt } from './outdoor.js?v=86';
+import { createTryOn } from './tryon.js?v=50';
+import { createExt } from './outdoor.js?v=87';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
-import { createMP } from './mp.js?v=19';
+import { createMP } from './mp.js?v=20';
 import { createMusic } from './music.js?v=4';
 import { createDJ } from './dj.js?v=2';
 import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
@@ -813,6 +813,7 @@ function mpTick(ts) {
     getState: () => ({ started, x: pl.x, z: pl.z, ry: pl.ry, moving: pl.moving, zone: ext && ext.active ? 1 : 0 }), getScene: z => (z ? ext && ext.scene : scene) });
   mp.tick(Math.min(.1, (ts - mpT) / 1000)); mpT = ts;
 }
+let resZ = false, resT = 0, resUp = -1e9, resHold = 0, resN = 0;
 function frame(ts, xrFrame) {                          // v68: dijalankan renderer.setAnimationLoop (juga saat sesi AR Gerak HP)
   try { mpTick(ts); } catch (e) { console.warn('multiplayer', e); }
   const xrOn = !!(motion && motion.presenting()); if (motion) motion.frame(xrFrame);
@@ -821,11 +822,13 @@ function frame(ts, xrFrame) {                          // v68: dijalankan render
   lastR = ts;
   const dt = Math.min(.05, (ts - (lastT || ts)) / 1000); lastT = ts; t += dt;
   if (started && !paused && dt > 0) {                  // resolusi adaptif: turunkan resolusi dulu, baru kualitas (SEBELUM render: ganti ukuran mengosongkan kanvas = kedip)
-    fAcc += dt; fN++;
-    if (fN >= 60) {
-      const fps = fN / fAcc;
-      if (fps < 30) { if (resS > .65) { resS = Math.max(.6, resS * .85); resize(); } else if (Q > 0) setQ(Q - 1); }
-      else if (fps > 56 && resS < 1) { resS = Math.min(1, resS * 1.1); resize(); }
+    const zn = !!(ext && ext.active); if (zn !== resZ) { resZ = zn; resT = ts; fAcc = fN = 0; }
+    if (ts - resT < 1500 || (zn && ext.loading && ts - resT < 10000)) { fAcc = fN = 0; }      // baru pindah zona / grafiti sedang dimuat: lambat sesaat, jangan ubah resolusi
+    else { fAcc += dt; fN++; }
+    if (fN >= 60 || fAcc > 2) {
+      const fps = fN / fAcc;                             // turun sesuai kebutuhan; naik lagi jarang & maks 2x (dulu naik-turun terus = gambar berkedip)
+      if (fps < 30) { if (ts - resUp < 12000) resN = 9; if (resS > .65) { resS = Math.max(.6, resS * Math.max(.7, Math.min(.9, Math.sqrt(fps / 45)))); resize(); } else if (Q > 0) setQ(Q - 1); resHold = ts + 20000; }
+      else if (fps > 56 && resS < 1 && ts > resHold && resN < 2) { resN++; resUp = ts; resHold = ts + 15000; resS = Math.min(1, resS * 1.1); resize(); }
       fAcc = 0; fN = 0;
     }
   }
