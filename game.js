@@ -6,11 +6,11 @@ import { bindPay } from './pay.js?v=20261051';
 import { createWall, wallAuth } from './wall.js?v=7';
 import { createProfile } from './profile.js?v=3';
 import { createTryOn } from './tryon.js?v=50';
-import { createExt } from './outdoor.js?v=88';
+import { createExt } from './outdoor.js?v=89';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
-import { createMP } from './mp.js?v=20';
-import { createMusic } from './music.js?v=4';
+import { createMP } from './mp.js?v=21';
+import { createMusic } from './music.js?v=5';
 import { createDJ } from './dj.js?v=3';
 import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
 import { createChat } from './chat.js?v=2';
@@ -802,7 +802,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, dj, vipNotice: k => dj.notice(k), tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ get music() { return music; }, THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, dj, vipNotice: k => dj.notice(k), tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 let mp = null, mpT = 0;
@@ -810,7 +810,7 @@ const peerModel = async () => wrapGLB(await loadGLB());
 function mpTick(ts) {
   if (!started) return;
   if (!mp) mp = createMP({ getExt: () => ext, anim: animHuman, loadModel: peerModel, makeBlock: () => makeHuman({ top: 0xe8e8e8, pants: 0x5d7fa6, shoes: 0x2f3fb5, mask: true }),
-    getState: () => ({ started, x: pl.x, z: pl.z, ry: pl.ry, moving: pl.moving, zone: ext && ext.active ? 1 : 0 }), getScene: z => (z ? ext && ext.scene : scene) });
+    getState: () => ({ started, x: pl.x, z: pl.z, ry: pl.ry, moving: pl.moving, zone: ext && ext.active ? 1 : 0 }), getScene: z => (z ? ext && ext.scene : scene), floorY: (x, z) => (ext && ext.floorY ? ext.floorY(x, z) : 0) });
   mp.tick(Math.min(.1, (ts - mpT) / 1000)); mpT = ts;
 }
 let resZ = false, resT = 0, resUp = -1e9, resHold = 0, resN = 0;
@@ -827,7 +827,7 @@ function frame(ts, xrFrame) {                          // v68: dijalankan render
     else { fAcc += dt; fN++; }
     if (fN >= 60 || fAcc > 2) {
       const fps = fN / fAcc;                             // turun sesuai kebutuhan; naik lagi jarang & maks 2x (dulu naik-turun terus = gambar berkedip)
-      if (fps < 30) { if (ts - resUp < 12000) resN = 9; if (resS > .65) { resS = Math.max(.6, resS * Math.max(.7, Math.min(.9, Math.sqrt(fps / 45)))); resize(); } else if (Q > 0) setQ(Q - 1); resHold = ts + 20000; }
+      if (fps < (zn && ext.video ? 42 : 30)) {   /* video DJ di belakang kanvas menambah beban GPU: resolusi boleh turun lebih awal */  if (ts - resUp < 12000) resN = 9; if (resS > .65) { resS = Math.max(.6, resS * Math.max(.7, Math.min(.9, Math.sqrt(fps / 45)))); resize(); } else if (Q > 0) setQ(Q - 1); resHold = ts + 20000; }
       else if (fps > 56 && resS < 1 && ts > resHold && resN < 2) { resN++; resUp = ts; resHold = ts + 15000; resS = Math.min(1, resS * 1.1); resize(); }
       fAcc = 0; fN = 0;
     }

@@ -9,9 +9,10 @@
 <link rel="icon" href="assets/favicon.png"><link rel="apple-touch-icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261227">
+<link rel="stylesheet" href="style.css?v=20261228">
 <script defer src="ftr-track.js" data-site="game"></script></head>
 <body>
+<div id="ytHome"><div id="ytBox"><div id="ytP"></div></div></div>   <!-- pemutar musik; di depan popup musik saat dibuka, di belakang kanvas saat jadi layar DJ (dipindah lewat CSS saja, iframe tidak boleh pindah induk) -->
 <canvas id="game" aria-label="Toko FVCKTHERULES"></canvas>
 
 <!-- HUD -->
@@ -29,7 +30,7 @@
   </div>
   <div id="snd" class="off" role="dialog" aria-label="Musik dan chat">
     <div class="snd-head"><b>musik &amp; chat</b><button id="sndX" aria-label="Tutup">✕</button></div>
-    <div id="ytBox"><div id="ytP"></div></div>
+    <div id="ytSlot"></div>
     <p id="sndInfo">Belum ada musik yang dipilih admin.</p>
     <div class="snd-row"><button id="sndMute" aria-label="Matikan suara">🔊</button><input id="sndVol" type="range" min="0" max="100" step="5" value="100" aria-label="Volume"></div>
     <div id="chatBox"></div>
@@ -72,6 +73,6 @@
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js?v=20261286"></script>
+<script type="module" src="game.js?v=20261287"></script>
 </body>
 </html>

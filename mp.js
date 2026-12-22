@@ -88,7 +88,8 @@ export function createMP(o) {
         if (p.moving) p.walk += dt * 9;
         const sc = o.getScene(p.zone); if (sc && p.h.g.parent !== sc) sc.add(p.h.g);
         p.h.g.visible = !!sc; o.anim(p.h, p.walk, p.moving);
-        p.h.g.position.x = p.x; p.h.g.position.z = p.z; p.h.g.rotation.y = p.ry;
+        p.h.g.position.x = p.x; p.h.g.position.z = p.z;
+        { const f = p.zone && o.floorY ? o.floorY(p.x, p.z) : 0; p.fy = (p.fy || 0) + (f - (p.fy || 0)) * k; p.h.g.position.y = p.h.glb ? p.fy : p.h.g.position.y + p.fy; }   /* panggung DJ */ p.h.g.rotation.y = p.ry;
       }
     }
   };
