@@ -55,7 +55,7 @@ export const NOZ = {
 };
 export const NOZ_KEYS = Object.keys(NOZ);
 export const DEF_NOZ = 'g_medium';
-const THIN = .25, THIN_FAST = .78, TICK = 40;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
+const THIN = .25, THIN_FAST = .78, TICK = 40, HOLD = 140, STAB_PX = 2.2, STAB_LAG = 1.6;   /* v62: kecepatan hanya sedikit menipiskan; LEBAR ditentukan JARAK ke tembok (seperti grafiti VR) */
 /* MODE TAJAM (tombol di samping Stabilizer): 'jarak' = dekat tembok tajam/tipis, jauh lebar (gaya VR); 'cepat' = gerak jari kencang tipis, pelan tebal (mudah di HP) */
 export const WMODES = { jarak: { name: 'Dekat', title: 'Dekat tembok', sub: 'Jauh = semprotan lebar & tipis. Pelan = otomatis lebar & tebal. Kencang = garis tajam. Dinamis, seperti grafiti VR.' }, cepat: { name: 'Cepat', title: 'Gerak cepat', sub: 'Gerak kencang = garis tipis & tajam. Pelan = tebal. Jarak tidak berpengaruh, mudah di HP.' } };
 export const distK = t => { t = t || 1.5; const k = t <= 1.5 ? t / 1.5 : t <= 2.4 ? 1 + (t - 1.5) * .85 : 1.765 + (t - 2.4) * .75; return Math.max(.28, Math.min(2.8, k)); };   // jarak kaleng-tembok (m) -> faktor lebar: dekat = tipis tajam; 1,5-2,4 m sedikit lebih tebal (masih pekat); lebih jauh = melebar
@@ -328,7 +328,7 @@ export function createSpray(o) {
     S.end(); try { SFX.start(S.tool); } catch (e) { }   // v80: SETELAH S.end() (dulu langsung dimatikan lagi = tanpa suara)
     const seed = Math.random() * 4e9 | 0;
     if (dist != null) S.lastT = dist; S.dk = S.dk0 = S.wmode === 'jarak' ? S.dK(dist) : 1; S.cur = { tool: S.tool, color: S.color, a: S.alpha, size: S.size, seed, pts: [[px, py, 0, S.tool === 'pilox' ? +S.dk.toFixed(3) : 1, S.tool === 'pilox' ? +distA(S.dk).toFixed(3) : 1]] }; if (S.tool === 'pilox') S.cur.noz = S.noz; if (VARS[S.tool]) S.cur.v = S.variant[S.tool]; if (S.tool === 'hapus') refresh();
-    snapPush(S.cur); S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
+    snapPush(S.cur); S.strokes.push(S.cur); S.redo = []; S.f = [px, py]; S.raw = [px, py]; S.path = [[px, py, 0]]; S.pa = S.path[0]; S.p0 = 0; S.pl = 0; S.sf = 0; S.pi = 0; S.t = S.lastMove = Date.now(); S.nb = 0; S.v = 0; S.vs = 0; S.w = 1; S.fa = 1;
     o.sink.begin(S.cur); o.sink.seg(S.cur, 0);
     if (S.onStroke) S.onStroke();                                          // tombol Undo langsung aktif begitu mulai menyemprot
     S.a = null; S.drips = null; S.sp = null; S.runs = []; S.gap = 0;
@@ -353,7 +353,8 @@ export function createSpray(o) {
   };
   const tick = () => {
     flow(false);
-    const c = S.cur; if (!c) return; const hold = Date.now() - S.lastMove, spray = c.tool === 'pilox', N = spray ? NOZ[c.noz] || NOZ[DEF_NOZ] : { drip: c.v === 'mop' ? 400 : 700 }, from = c.pts.length; if (hold < 140) return;
+    const c = S.cur; if (!c) return; const hold = Date.now() - S.lastMove, spray = c.tool === 'pilox', N = spray ? NOZ[c.noz] || NOZ[DEF_NOZ] : { drip: c.v === 'mop' ? 400 : 700 }, from = c.pts.length; if (hold < HOLD) return;
+    if (S.stab && !S.drips && S.pl - S.sf > 1) return;      // stabilizer: tunggu cat sampai di jari dulu, baru menumpuk / menetes
     const [x, y] = S.raw, R = c.size / 2;
     if (N.drip === Infinity) return;
     if (hold < N.drip) { if (spray && S.nb < 14) { S.nb++; c.pts.push([x, y, 0, Math.min(1.25, 1 + S.nb * .018) * S.dk, +(.85 * distA(S.dk)).toFixed(3)]); o.sink.seg(c, from); } return; }
@@ -380,13 +381,36 @@ export function createSpray(o) {
     if (t > 0) lineTo(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
     if (S.pi > 64) { P.splice(0, S.pi - 1); S.pi = 1; }
   };
-  /* v62: stabilizer berbasis WAKTU, bukan per gerakan jari: ujung goresan mengejar jari dengan konstanta waktu stab x 16 ms
+  /* v62: stabilizer berbasis WAKTU, bukan per gerakan jari: ujung goresan mengejar jari dengan konstanta waktu stab x 8 ms
      (frame rate & laju sentuh layar tidak berpengaruh) dan TERUS menyusul tiap frame walau jari diam/melambat (dulu tertahan
      di belakang sampai jari bergerak lagi -> terasa delay). */
+  /* v90: stabilizer benar-benar MENGHALUSKAN. Dulu cat hanya menyusul di jejak jari yang sama, jadi garis goyang tetap goyang.
+     Sekarang titik cat = rata-rata berbobot (Gauss) jejak jari di sekitarnya; makin tinggi level makin lebar rata-ratanya.
+     Selama jari bergerak, cat menjaga jarak STAB_LAG x lebar itu di belakang jari supaya jejak di depannya sudah diketahui.
+     Jari diam / diangkat: cat menyusul sampai tepat di ujung jari. Belokan yang dijeda sebentar tetap tajam. */
+  const sigma = () => S.stab * STAB_PX * Math.max(.6, Math.min(1.8, (S.lastT || 2) / 2));   // lebar penghalus (piksel tembok); ikut jarak ke tembok supaya terasa sama di layar
+  const at = s => {                                       // titik jejak jari pada jarak tempuh s; di luar kedua ujung = dicerminkan, supaya awal & akhir garis tetap di tempatnya
+    const P = S.path, e = P[P.length - 1];
+    if (s < S.p0) { const m = at(Math.min(S.pl, 2 * S.p0 - s)); return [2 * S.pa[0] - m[0], 2 * S.pa[1] - m[1]]; }
+    if (s > S.pl) { const m = at(Math.max(S.p0, 2 * S.pl - s)); return [2 * e[0] - m[0], 2 * e[1] - m[1]]; }
+    let lo = 0, hi = P.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m][2] <= s) lo = m; else hi = m; }
+    const a = P[lo], b = P[hi], d = b[2] - a[2], t = d > 0 ? Math.max(0, Math.min(1, (s - a[2]) / d)) : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  const smoothTo = to => {                                // majukan cat sampai jarak tempuh `to` di jejak yang sudah dihaluskan
+    const sg = Math.min(sigma(), (S.pl - S.p0) / 4), st = Math.max(3, sg / 3);   // coretan pendek: penghalus mengecil supaya bentuk huruf kecil tidak hilang
+    while (S.sf < to) {
+      S.sf = Math.min(to, S.sf + st); let x = 0, y = 0, w = 0;
+      for (let i = -12; i <= 12; i++) { const u = i / 4, k = Math.exp(-u * u / 2), q = at(S.sf + u * sg); x += q[0] * k; y += q[1] * k; w += k; }
+      lineTo(x / w, y / w);
+    }
+    const P = S.path; let n = 0; while (n < P.length - 2 && P[n + 1][2] < S.sf - 200) n++; if (n > 64) P.splice(0, n);   // buang jejak lama yang tidak terjangkau penghalus lagi
+  };
   const chase = () => {
     if (!S.cur || !S.path) return; const now = performance.now(), dt = Math.min(64, now - (S.ct || now)); S.ct = now;
-    const rem = S.pl - S.sf; if (rem <= .05) return;
-    follow(S.stab ? rem * (1 - Math.exp(-dt / (S.stab * 16))) : rem);
+    if (!S.stab) { const rem = S.pl - S.sf; if (rem > .05) follow(rem); return; }
+    const rest = Date.now() - S.lastMove >= HOLD, rem = S.pl - (rest ? 0 : sigma() * STAB_LAG) - S.sf; if (rem <= .05) return;
+    if (rest && rem < 1) { smoothTo(S.pl); const e = S.path[S.path.length - 1]; S.path = [e]; S.pa = e; S.p0 = S.pl; return; }   // sudah sampai di jari yang diam: jejak berikutnya mulai dari sini
+    smoothTo(S.sf + rem * (1 - Math.exp(-dt / (S.stab * 8))));
   };
   const loop = () => { if (!S.cur) { S.raf = 0; return; } chase(); S.raf = requestAnimationFrame(loop); };
   S.move = (px, py, sx, sy, dist) => { try { SFX.move(sx, sy); } catch (e) { }
@@ -398,10 +422,10 @@ export function createSpray(o) {
     if (Math.hypot(q[0] - S.a[0], q[1] - S.a[1]) >= (scr ? 4 : 1.2)) { taper(); S.a = q; S.lastMove = now; S.nb = 0; }   // getaran kecil jari tetap dianggap ditahan
     S.raw = [px, py]; S.sp = q;
     { const P = S.path, e = P[P.length - 1], d = Math.hypot(px - e[0], py - e[1]); if (d > .01) { S.pl += d; P.push([px, py, S.pl]); } }
-    chase();                                               // stabilizer: titik tertinggal di jejak jari (bukan memotong lurus ke jari)
+    chase();                                               // stabilizer: cat menyusul di jejak jari yang dihaluskan
     S.v = S.v * .6 + Math.hypot(q[0] - prev[0], q[1] - prev[1]) / dt * 1000 * .4; S.vs = Math.max(0, Math.min(1, (S.v - 80) / 1020)); S.t = now;
   };
-  S.end = () => { try { SFX.stop(); } catch (e) { } clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) follow(Infinity); if (S.cur && o.sink.done) o.sink.done(S.cur); S.cur = null; };   // v71: padatkan cat goresan ini    // ujung goresan menyusul ke posisi jari
+  S.end = () => { try { SFX.stop(); } catch (e) { } clearInterval(S.drip); S.drip = 0; if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } flow(true); taper(); if (S.cur && S.path) { if (S.stab) smoothTo(S.pl); else follow(Infinity); } if (S.cur && o.sink.done) o.sink.done(S.cur); S.cur = null; };   // v71: padatkan cat goresan ini    // ujung goresan menyusul ke posisi jari
   const rebuild = () => { SN = []; o.sink.reset(); S.strokes.forEach(s => o.sink.full(s)); if (o.sink.doneAll) o.sink.doneAll(); refresh(); };   // v73: undo/redo: padatkan sekali di akhir (dulu per goresan = baca piksel GPU berulang = lag)
   /* v73: UNDO INSTAN. Sebelum tiap goresan, salinan lapisan draf disimpan (3 goresan terakhir). Undo goresan itu = kembalikan salinan,
      tanpa menggambar ulang semua goresan (dulu ~0,3-0,5 dtk dengan banyak goresan = lag). Lebih jauh dari itu: gambar ulang seperti dulu. */
