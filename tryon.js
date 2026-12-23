@@ -1,4 +1,4 @@
-// tryon.js v4 - coba kaos di cermin. UI elegan: SEMUA ikon di bilah atas (menggantikan tombol HUD atas), foto kaos di bawah bilah,
+// tryon.js v5 - coba kaos di cermin. UI elegan: SEMUA ikon di bilah atas (menggantikan tombol HUD atas), foto kaos di bawah bilah,
 // panah kiri/kanan di sisi layar, kamera otomatis TAMPAK DEPAN karakter.
 // Dipasang dari game.js: ext.tryOn = createTryOn({THREE, camera, getPM, getPl, S, colorOf, AR, rp, esc, openProduct, setPaused, toast})
 import { GX_CSS } from './spray.js?v=65';
@@ -39,10 +39,16 @@ export function createTryOn(c) {
   }
   let worn = null, base = null;                                  // kaos yang dipakai tetap (disimpan di perangkat)
   const KEY = 'fvckgame.kaos', bodyOf = () => c.getPM().g.children[0];
-  const store = id => { try { id == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, String(id)); } catch { } };
+  // Dibagi dengan kota lewat cookie ftr_kaos di .fucktherules.my.id (localStorage tidak terbaca antar sub-domain); '-' = sengaja dilepas. Pasangannya: city-tryon.js di repo city.
+  const putCookie = id => { try { const dom = /(^|\.)fucktherules\.my\.id$/.test(location.hostname) ? '; domain=.fucktherules.my.id' : ''; document.cookie = 'ftr_kaos=' + encodeURIComponent(id == null ? '-' : id) + dom + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch { } };
+  const store = id => { try { id == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, String(id)); } catch { } putCookie(id); };
+  const savedKaos = () => {
+    try { const m = document.cookie.match(/(?:^|; )ftr_kaos=([^;]*)/); if (m) { const v = decodeURIComponent(m[1]); return v === '-' ? null : v; } } catch { }
+    let id = null; try { id = localStorage.getItem(KEY); } catch { } if (id) putCookie(id); return id;   // pilihan lama sebelum ada cookie
+  };
   const dress = () => { if (base) bodyOf().material.color.copy(base); clearDecal(); if (worn) wear(worn); };
   if (typeof window !== 'undefined') { let n = 0; const t = setInterval(() => {   // pulihkan setelah katalog & karakter siap
-    let id = null; try { id = localStorage.getItem(KEY); } catch { }
+    const id = savedKaos();
     if (!id || worn || T.active || ++n > 120) return clearInterval(t);
     const p = (c.S.products || []).find(q => String(q.id) === id), body = c.getPM() && bodyOf();
     if (p && body && (body.userData.chestR || n > 40)) { clearInterval(t); base = body.material.color.clone(); worn = p; dress(); }
