@@ -7,6 +7,7 @@ import { createWall, wallAuth } from './wall.js?v=7';
 import { createProfile } from './profile.js?v=3';
 import { createTryOn } from './tryon.js?v=52';
 import { createExt } from './outdoor.js?v=90';
+import * as TATA from './outdoor.js?v=90';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=22';
@@ -54,6 +55,8 @@ let THREE = null;
 for (const u of ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js', 'https://unpkg.com/three@0.160.0/build/three.module.min.js']) {
   try { THREE = await import(u); break; } catch (e) { console.warn('three gagal dimuat dari', u, e); }
 }
+/* GRAFIS BARU (percobaan, bisa dicabut: KEMBALIKAN-GRAFIS.md) */
+let GRF = null, GM = null; try { GM = await import('./grafis.js?v=1'); if (THREE && GM.grafisBaru()) GRF = GM.createGrafis(THREE); } catch (e) { console.warn('grafis baru gagal, memakai tampilan lama', e); GRF = null; }
 const MOBILE = matchMedia('(pointer:coarse)').matches, DPR = Math.min(devicePixelRatio || 1, 3);
 let renderer = null, scene = null, camera = null, keyLight = null, rackG = null, Q = MOBILE ? 1 : 2, prC = 1;
 const lightsQ = [];                                  // [lampu, minimal kualitas]
@@ -189,7 +192,7 @@ function plainMat(hex) {
   return plainM[hex] || (plainM[hex] = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d'); x.fillStyle = hex; x.fillRect(0, 0, 4, 4);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide });
+    return new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, toneMapped: !GRF });
   })());
 }
 function drawTag(c, p) {
@@ -214,7 +217,7 @@ function drawFull(o) {
 function makeFull(o) {
   o.k = o.h.p.design ? 2 : 1; o.cv = document.createElement('canvas'); o.cv.width = TW * o.k; o.cv.height = TH * o.k;   // desain cetak: kanvas 2x agar tajam
   const t = new THREE.CanvasTexture(o.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  o.full = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); o.m.material = o.full; drawFull(o);
+  o.full = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, toneMapped: !GRF }); o.m.material = o.full; drawFull(o);
 }
 function dropFull(o) { o.m.material = plainMat(o.hex); o.full.map.dispose(); o.full.dispose(); o.full = null; o.cv = null; }
 // buang latar foto produk (flood-fill dari tepi) lalu ambil kotak batas kaos
@@ -476,6 +479,7 @@ function buildWorld() {
   blob = new THREE.Mesh(new THREE.CircleGeometry(.4, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; scene.add(blob);
   /* tangan first-person (menempel kamera) */
   /* tangan first-person: dirender di scene terpisah setelah depth buffer dibersihkan (tidak menembus dinding, tanpa artefak tumpang-tindih) */
+  if (GRF) try { GM.pasangGame(THREE, GRF, { renderer, store: scene, key: keyLight, points: lightsQ.map(a => a[0]), floor: fl, metals: [metal, white, woodM], q: () => Q, pos: () => pl, tata: TATA }); } catch (e) { console.warn('grafis baru', e); }
   HS = new THREE.Scene(); HS.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 1.7)); { const dl = new THREE.DirectionalLight(0xffffff, 1.1); dl.position.set(.2, 1.5, .3); HS.add(dl); }
   FPH = new THREE.Group(); HS.add(FPH); FPI = new THREE.Group(); FPH.add(FPI);
   const hm = c => new THREE.MeshLambertMaterial({ color: c });
@@ -545,7 +549,7 @@ function syncAcc() {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = Math.PI / 2;
     const t = new THREE.Group(); t.rotation.x = -.16; t.position.y = .015; g.add(t);                // bersandar ke belakang (ke arah dinding)
     const fr = new THREE.Mesh(accShared.box, accShared.dark); fr.scale.set(sz + .03, sz + .03, .014); fr.position.y = sz / 2; fr.castShadow = true; t.add(fr);
-    const ph = new THREE.MeshLambertMaterial({ color: 0xcfc8b8 }); ph.userData.tint = p.badge === 'sold' ? 0x7a7a7a : 0xffffff;
+    const ph = new THREE.MeshLambertMaterial({ color: 0xcfc8b8, toneMapped: !GRF }); ph.userData.tint = p.badge === 'sold' ? 0x7a7a7a : 0xffffff;
     const pm = new THREE.Mesh(accShared.plane, ph); pm.scale.set(sz, sz, 1); pm.position.set(0, sz / 2, .009); t.add(pm); accPhoto(p.design || p.thumb, ph);
     accG.add(g);
   }));
@@ -553,7 +557,7 @@ function syncAcc() {
      Rasio asli dipertahankan, muat di kotak slot (maks. 0,95 m tinggi); diatur kiri->kanan (z mengecil), terpusat di atas meja. */
   const WX = -7.9, WY = 1.62, WH = .95, SPAN = 1.8, slot = Math.min(.72, SPAN / Math.max(1, wall.length));
   wall.forEach((p, j) => {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, alphaTest: .03 }); m.userData.tint = p.badge === 'sold' ? 0x7a7a7a : 0xffffff;
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, alphaTest: .03, toneMapped: !GRF }); m.userData.tint = p.badge === 'sold' ? 0x7a7a7a : 0xffffff;
     const mesh = new THREE.Mesh(accShared.plane, m); mesh.visible = false;                         // tersembunyi sampai foto selesai dimuat (rasio belum diketahui)
     mesh.rotation.y = Math.PI / 2; mesh.position.set(WX, WY, AZ + ((wall.length - 1) / 2 - j) * slot); mesh.receiveShadow = true; accG.add(mesh);
     accPhoto(p.design || p.thumb, m, 768, t => {
@@ -881,6 +885,7 @@ initShop(st => {
   load.querySelector('span').textContent = st === 'ok' ? `${S.products.length} produk${S.acc.length ? ' + ' + S.acc.length + ' aksesoris' : ''} siap` : st === 'error' ? 'Katalog gagal dimuat — coba muat ulang. Atau belanja di toko utama.' : 'Memuat katalog…';
 }).then(() => setCartN(cartCount()));
 setCartN(cartCount());
+if (GM && renderer) GM.panelGrafis(GRF);
 if (location.search.includes('debug')) window.__g = { pl, cam, ball, get ext() { return ext; } };
 
 if (!renderer) { $('#bPlay').onclick = () => openCatalog('all'); setTimeout(() => { const l = $('#loadState span'); if (l && !/3D error/.test(l.textContent)) l.textContent = 'WebGL/Three.js tidak tersedia — memakai KATALOG CEPAT.'; }, 300); }
