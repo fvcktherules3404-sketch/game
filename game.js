@@ -56,7 +56,7 @@ for (const u of ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.
   try { THREE = await import(u); break; } catch (e) { console.warn('three gagal dimuat dari', u, e); }
 }
 /* GRAFIS BARU (percobaan, bisa dicabut: KEMBALIKAN-GRAFIS.md) */
-let GRF = null, GM = null; try { GM = await import('./grafis.js?v=1'); if (THREE && GM.grafisBaru()) GRF = GM.createGrafis(THREE); } catch (e) { console.warn('grafis baru gagal, memakai tampilan lama', e); GRF = null; }
+let GRF = null, GM = null; try { GM = await import('./grafis.js?v=2'); if (THREE && GM.grafisBaru()) GRF = GM.createGrafis(THREE); } catch (e) { console.warn('grafis baru gagal, memakai tampilan lama', e); GRF = null; }
 const MOBILE = matchMedia('(pointer:coarse)').matches, DPR = Math.min(devicePixelRatio || 1, 3);
 let renderer = null, scene = null, camera = null, keyLight = null, rackG = null, Q = MOBILE ? 1 : 2, prC = 1;
 const lightsQ = [];                                  // [lampu, minimal kualitas]
@@ -479,7 +479,7 @@ function buildWorld() {
   blob = new THREE.Mesh(new THREE.CircleGeometry(.4, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; scene.add(blob);
   /* tangan first-person (menempel kamera) */
   /* tangan first-person: dirender di scene terpisah setelah depth buffer dibersihkan (tidak menembus dinding, tanpa artefak tumpang-tindih) */
-  if (GRF) try { GM.pasangGame(THREE, GRF, { renderer, store: scene, key: keyLight, points: lightsQ.map(a => a[0]), floor: fl, metals: [metal, white, woodM], q: () => Q, pos: () => pl, tata: TATA }); } catch (e) { console.warn('grafis baru', e); }
+  if (GRF) try { GM.pasangGame(THREE, GRF, { renderer, store: scene, key: keyLight, points: lightsQ.map(a => a[0]), floor: fl, metals: [metal, white, woodM], mobile: MOBILE, q: () => Q, pos: () => pl, tata: TATA }); } catch (e) { console.warn('grafis baru', e); }
   HS = new THREE.Scene(); HS.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 1.7)); { const dl = new THREE.DirectionalLight(0xffffff, 1.1); dl.position.set(.2, 1.5, .3); HS.add(dl); }
   FPH = new THREE.Group(); HS.add(FPH); FPI = new THREE.Group(); FPH.add(FPI);
   const hm = c => new THREE.MeshLambertMaterial({ color: c });
@@ -760,7 +760,7 @@ function resize() {
 }
 function setQ(q) {
   Q = q; resS = 1;
-  renderer.shadowMap.enabled = q > 0; if (keyLight) keyLight.castShadow = q > 0;
+  renderer.shadowMap.enabled = q > 0 || !!GRF; if (keyLight) keyLight.castShadow = q > 0;
   lightsQ.forEach(([l, mq]) => l.visible = q >= mq);
   hGroups.forEach(o => o.m.castShadow = q > 1);
   scene.traverse(o => { if (o.isMesh && o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); });

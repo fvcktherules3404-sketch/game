@@ -19,13 +19,30 @@ const W = {
 
 export function createGrafis(T, o = {}) {
   /* ---------- 1. shader: bekerja di semua bahan Lambert / Standard / Phong ---------- */
+  const HP = matchMedia('(pointer:coarse)').matches;   // HP: jalur ringan (hitungan per piksel jauh lebih sedikit)
   const A = new Float32Array(4), B = new Float32Array(4), SKY = new Float32Array(4), L = new Float32Array(32);   // A = malam, basah, jumlah lampu, - · B = gelap di kaki tembok, noda, kaca, hemat
   A[2] = 6;
   const PARS = `
-uniform vec4 gA; uniform vec4 gB; uniform vec4 gSky; uniform vec4 gL[8];
+uniform vec4 gA; uniform vec4 gB; uniform vec4 gSky; uniform vec4 gL[8];${HP ? '' : `
 float gHash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + vec2(1.)), f.x), f.y); }`;
-  const BODY = `
+float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + vec2(1.)), f.x), f.y); }`}`;
+  const BODY = HP ? `
+{ vec3 gD = diffuseColor.rgb; float gNy = dot(normal, viewMatrix[1].xyz), gY = cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz);
+#ifdef TONE_MAPPING
+  float gWall = step(abs(gNy), .5), gRG = gD.g / max(gD.r, .01), gGB = gD.b / max(gD.g, .01);
+  outgoingLight *= 1. - gB.x * gWall * max(0., 1. - max(gY, 0.) * .55);
+  outgoingLight = mix(outgoingLight, gSky.rgb, gWall * gB.z * step(1.2, gRG) * step(.7, gGB) * step(gGB, 1.6) * .4);
+  outgoingLight += gD * vec3(1., .82, .58) * step(.22, gD.r) * step(.57, gRG) * step(gRG, 1.) * step(gGB, .6) * gWall * gA.x * .95;
+  vec3 gLc = vec3(1., .74, .43);
+#else
+  outgoingLight *= vec3(1.) + gSky.w * vec3(.36, .46, .56);
+  vec3 gLc = vec3(1., .94, .86);
+#endif
+  if (gA.x > .01) { vec3 gW = cameraPosition - vViewPosition * mat3(viewMatrix), a = gL[0].xyz - gW, b = gL[1].xyz - gW, c = gL[2].xyz - gW;
+    vec3 r2 = vec3(dot(a, a), dot(b, b), dot(c, c)), nl = max(vec3(dot(normal, mat3(viewMatrix) * a), dot(normal, mat3(viewMatrix) * b), dot(normal, mat3(viewMatrix) * c)) * inversesqrt(r2) * .8 + .2, 0.);
+    outgoingLight += gD * gLc * dot(nl, vec3(gL[0].w, gL[1].w, gL[2].w) / (1. + r2 * .075)) * 2.4 * gA.x; }
+}
+#include <opaque_fragment>` : `
 #ifdef TONE_MAPPING
 { mat3 gR = mat3(viewMatrix); vec3 gW = cameraPosition - vViewPosition * gR, gN = normalize(normal * gR), gV = normalize(vViewPosition * gR), gD = diffuseColor.rgb;
   float gUp = smoothstep(.7, .95, gN.y), gWall = 1. - smoothstep(.3, .6, abs(gN.y));
@@ -62,6 +79,15 @@ float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f)
   ['lambert', 'phong', 'standard', 'physical'].forEach(k => { const s = T.ShaderLib[k]; if (!s) return;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + PARS).replace('#include <opaque_fragment>', BODY);
     Object.assign(s.uniforms, { gA: { value: A }, gB: { value: B }, gSky: { value: SKY }, gL: { value: L } }); });
+  if (HP) { const C = T.ShaderChunk, ganti = (k, a, b) => { if (C[k].includes(a)) C[k] = C[k].replace(a, b); else console.warn('grafis: potongan shader berubah', k); };
+    // bayangan: 1 contoh berhalus (4 titik) menggantikan 17 titik per piksel
+    ganti('shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF ) || defined( SHADOWMAP_TYPE_PCF_SOFT )
+			vec2 gT = shadowCoord.xy * shadowMapSize - .5, gF = fract(gT), gO = 1. / shadowMapSize; gT = (floor(gT) + .5) * gO;
+			shadow = mix(mix(texture2DCompare(shadowMap, gT, shadowCoord.z), texture2DCompare(shadowMap, gT + vec2(gO.x, 0.), shadowCoord.z), gF.x), mix(texture2DCompare(shadowMap, gT + vec2(0., gO.y), shadowCoord.z), texture2DCompare(shadowMap, gT + gO, shadowCoord.z), gF.x), gF.y);
+		#elif defined( SHADOWMAP_TYPE_PCF )`);
+    // kilap halus yang nyaris tak terlihat pada bahan kasar dilewati
+    ganti('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', '');
+    ganti('lights_physical_pars_fragment', '#define RE_IndirectSpecular\t\tRE_IndirectSpecular_Physical', ''); }
   // kurva warna: warna tengah tetap seperti aslinya, hanya bagian terlalu terang yang dilembutkan + sedikit kontras; bahan toneMapped=false (baju, layar) tidak tersentuh
   T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 c ) {
   c *= toneMappingExposure; float m = max(c.r, max(c.g, c.b)); if (m > .5) c *= (.5 + .5 * (1. - exp(-(m - .5) / .5))) / m;
@@ -70,19 +96,19 @@ float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f)
 
   /* ---------- 2. langit: gradasi, matahari, awan, bintang ---------- */
   const U = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunC: { value: new T.Color() }, dir: { value: new T.Vector3() }, n: { value: 0 }, t: { value: 0 } };
-  const sky = new T.Mesh(new T.SphereGeometry(1, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false, uniforms: U,
+  const sky = new T.Mesh(new T.SphereGeometry(1, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: U,
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 d; uniform vec3 top, hor, sunC, dir; uniform float n, t;
 float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float N(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1.)), f.x), f.y); }
 void main(){ vec3 v = normalize(d); float y = max(v.y, 0.); vec3 c = mix(hor, top, pow(smoothstep(0., .75, y), .62)); float s = max(dot(v, normalize(dir)), 0.);
  c += sunC * (pow(s, 6.) * .16 + pow(s, 90.) * .3) * (1. - n * .55) + sunC * smoothstep(.9985, .9992, s) * 1.5;
- if (y > .02) { vec2 p = v.xz / (y + .16) * 1.5 + t * .008; float k = N(p) * .52 + N(p * 2.3) * .3 + N(p * 5.1) * .18; k = smoothstep(.5, .78, k) * smoothstep(.02, .22, y); c = mix(c, mix(mix(vec3(1.), sunC, .35), hor * 1.25, n * .8), k * mix(.8, .4, n));
+ if (y > .02) { vec2 p = v.xz / (y + .16) * 1.5 + t * .008; float k = N(p) * .52 + N(p * 2.3) * .3 + ${HP ? '.09' : 'N(p * 5.1) * .18'}; k = smoothstep(.5, .78, k) * smoothstep(.02, .22, y); c = mix(c, mix(mix(vec3(1.), sunC, .35), hor * 1.25, n * .8), k * mix(.8, .4, n));
   if (n > .7) { vec2 g = floor(v.xz / (y + .3) * 240.); c += step(.9975, h(g)) * (1. - k) * smoothstep(.1, .4, y) * .7 * h(g + 3.); } }
  gl_FragColor = vec4(c, 1.);
  #include <colorspace_fragment>
 }` }));
-  sky.frustumCulled = false; sky.renderOrder = -1000; sky.name = 'langit-baru'; sky.raycast = () => {}; sky.userData.noMerge = true;
+  sky.frustumCulled = false; sky.renderOrder = 1000; sky.name = 'langit-baru'; sky.raycast = () => {}; sky.userData.noMerge = true;
   const G = { sky, A, B, SKY, lamps: [], w: W.siang, name: '', ver: 0 }, c1 = new T.Color(), v1 = new T.Vector3();
 
   G.setTime = name => { const w = W[name]; if (!w || G.name === name) return; G.w = w; G.name = name; G.ver++;
@@ -137,36 +163,37 @@ export function pasangCity(T, G, c) {                       // c = { renderer, s
 export function pasangGame(T, G, c) {                       // c = { renderer, store, key, points, floor, metals, hands, q(), pos() }
   const r = c.renderer; r.toneMapping = T.CustomToneMapping; r.toneMappingExposure = 1;
   { // dalam toko: lampu lebih terarah, plafon tidak silau, lantai & logam memantul
-    const env = G.roomEnv(r), hemi = c.store.children.find(o => o.isHemisphereLight); if (hemi) { hemi.intensity = 1.55; hemi.color.set(0xfffaf2); hemi.groundColor.set(0xb4a48e); }
+    const env = c.mobile ? null : G.roomEnv(r), hemi = c.store.children.find(o => o.isHemisphereLight); if (hemi) { hemi.intensity = 1.55; hemi.color.set(0xfffaf2); hemi.groundColor.set(0xb4a48e); }
     c.key.intensity = 1.75; c.key.color.set(0xffeed8); c.points.forEach(l => { l.position.y = 2.35; l.intensity *= .5; l.color.set(0xffecd6); });
-    c.metals.forEach(m => { if (m.isMeshStandardMaterial) { m.envMap = env; m.needsUpdate = true; } });
-    const f = c.floor.material, n = new T.MeshStandardMaterial({ map: f.map, color: 0xd8d8dc, roughness: .34, metalness: 0, envMap: env, envMapIntensity: .75 }); c.floor.material = n;
+    if (env) c.metals.forEach(m => { if (m.isMeshStandardMaterial) { m.envMap = env; m.needsUpdate = true; } });
+    if (env) { const f = c.floor.material, n = new T.MeshStandardMaterial({ map: f.map, color: 0xd8d8dc, roughness: .34, metalness: 0, envMap: env, envMapIntensity: .75 }); c.floor.material = n; }
     const add = (m, x, y, z, rx, ry) => { m.position.set(x, y, z); m.rotation.set(rx, ry, 0); c.store.add(m); };
     [[0, 0, 3.6, 2.2], [5, 3.4, 4.4, 2], [5, 2.2, 4.2, 1.2], [-4.6, 4.7, 2.6, 1], [-7.6, 1.85, 1.4, 2], [7.1, 3.1, 1.6, 1.6]].forEach(([x, z, w, d]) => add(G.spot(w, d, 0, .5), x, .008, z, -Math.PI / 2, 0));   // bayangan kontak
     [-5, -1.7, 1.7, 5].forEach(x => add(G.spot(3, 3.6, 0xffd9ae, .24, 1), x, 2.55, -5.97, 0, 0));                                                    // cahaya menyapu tembok belakang
     [-3, 1.5, 4.5].forEach(z => { add(G.spot(3, 3.4, 0xffc27e, .34, 1), -7.97, 2.6, z, 0, Math.PI / 2); add(G.spot(3, 3.4, 0xffcf96, .26, 1), 7.97, 2.6, z, 0, -Math.PI / 2); });
   }
-  const SKY = v => { G.SKY[3] = v; }, st = new Set([c.store]), out = { s: null }, r0 = r.render.bind(r); let sig = '', fr = 0; const day = c.store.fog ? c.store.fog.color.getHex() : 0;
+  const SKY = v => { G.SKY[3] = v; }, st = new Set([c.store]), out = { s: null }, r0 = r.render.bind(r); let sig = '', last = '', fr = 0; const day = c.store.fog ? c.store.fog.color.getHex() : 0;
   const luar = s => { if (st.has(s)) return; st.add(s); const am = s.children.find(o => o.isAmbientLight), he = s.children.find(o => o.isHemisphereLight), d = s.children.filter(o => o.isDirectionalLight); if (!am || !he || !d.length) return;
     out.s = s; out.am = am; out.he = he; out.sun = d[0]; out.fill = d[1]; out.asal = [am, he, ...d].map(l => [l, l.intensity, l.color.getHex()]); s.add(G.sky);
-    const sun = out.sun, k = sun.shadow.camera; sun.castShadow = true; s.add(sun.target); const m = c.q() > 1 ? 2048 : 1024; sun.shadow.mapSize.set(m, m); k.left = k.bottom = -19; k.right = k.top = 19; k.near = 1; k.far = 130; sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; k.updateProjectionMatrix();
+    const sun = out.sun, k = sun.shadow.camera; sun.castShadow = true; s.add(sun.target); const m = c.mobile ? 1024 : 2048; sun.shadow.mapSize.set(m, m); { const e = c.mobile ? 24 : 19; k.left = k.bottom = -e; k.right = k.top = e; } k.near = 1; k.far = 130; sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; k.updateProjectionMatrix();
     out.redup = []; const D = c.tata;
-    if (D) { const { WORLD: Wd, STORE: S, COFFEE: C, VIP: V, DOOR_X, DOOR_Z, F: Fl } = D, bulb = new T.MeshLambertMaterial({ color: 0xfff0cc, emissive: 0xffe0a0 }), pole = new T.MeshLambertMaterial({ color: 0x1d1d20 }), geo = new T.SphereGeometry(.13, 10, 8), pg = new T.BoxGeometry(.06, .06, .5); G.bulb = bulb;
+    if (D) { const { WORLD: Wd, STORE: S, COFFEE: C, VIP: V, DOOR_X, DOOR_Z, F: Fl } = D, bulb = new T.MeshLambertMaterial({ color: 0xfff0cc, emissive: 0xffe0a0 }), geo = new T.SphereGeometry(.13, 10, 8); G.bulb = bulb;
       [[Fl.x0 + .4, 4.3, -5.5, 1.5], [Fl.x1 - .4, 4.3, -1, 1.5], [Fl.x0 + .4, 4.3, 3.6, 1.5], [DOOR_X + .5, 3.9, DOOR_Z, 1.1], [S.x1 + .5, 4.1, -3, 1.1], [18.4, 2.75, 4.2, .8], [15.8, 2.75, 5, .8], [12.8, 4.2, -2.6, .9], [2, 4.4, S.z0 - .6, 1.1], [-5, 4.4, S.z0 - .6, 1.1],
         [Wd.R - .5, 4.4, -9, 1.2], [13, 4.4, Wd.N + .6, 1.2], [3, 4.4, Wd.N + .6, 1.2], [-6, 4.4, Wd.N + .6, 1.1], [C.xR - 2, 3.6, C.zStep - 1.5, .9], [Wd.L + .6, 3.8, -11, 1], [V.x0 + .6, 4.4, -12, 1.2], [V.x0 + .6, 4.4, -28, 1.2], [-12, 4.4, V.z0 + .6, 1.2], [V.x1 - .6, 4.4, -28, 1.2], [-8, 4.4, Wd.N - 1, 1.1], [-20, 4.4, V.zb - .6, 1.1]
-      ].forEach(p => { G.lamps.push([p[0], p[1] - .1, p[2], p[3] * .42]); const m = new T.Mesh(geo, bulb); m.position.set(p[0], p[1], p[2]); m.name = 'lampu-baru'; m.raycast = () => {}; s.add(m); }); }
-    s.traverse(o => { if (o.name === 'lampu-baru') return; if (o.isMesh && o !== G.sky && o.material && !Array.isArray(o.material)) { const m = o.material; if (o.geometry.type === 'SphereGeometry' && m.side === T.BackSide) { out.old = o; return; } if (m.isMeshBasicMaterial) { const g = o.geometry.parameters || {}; if (m.map && Math.min(g.width || 0, g.height || 0) > 3.5) out.redup.push(m); return; } if (m.transparent) return; o.castShadow = o.geometry.type !== 'PlaneGeometry'; o.receiveShadow = true; } else if (o.isMesh && Array.isArray(o.material)) { o.castShadow = o.receiveShadow = true; } }); };
+      ].forEach(p => G.lamps.push([p[0], p[1] - .1, p[2], p[3] * .42])); const im = new T.InstancedMesh(geo, bulb, G.lamps.length), mx = new T.Matrix4(); G.lamps.forEach((p, i) => im.setMatrixAt(i, mx.makeTranslation(p[0], p[1] + .1, p[2]))); im.name = 'lampu-baru'; im.frustumCulled = false; im.raycast = () => {}; s.add(im); }
+    s.traverse(o => { if (o.name === 'lampu-baru') return; if (o.isMesh && o !== G.sky && o.material && !Array.isArray(o.material)) { const m = o.material; if (o.geometry.type === 'SphereGeometry' && m.side === T.BackSide) { out.old = o; return; } if (m.isMeshBasicMaterial) { const g = o.geometry.parameters || {}; if (m.map && Math.min(g.width || 0, g.height || 0) > 3.5) out.redup.push(m); return; } if (m.transparent) return; o.castShadow = o.geometry.type !== 'PlaneGeometry' && (!c.mobile || !o.matrixAutoUpdate); o.receiveShadow = true; } else if (o.isMesh && Array.isArray(o.material)) { o.castShadow = o.receiveShadow = true; } }); };
+  // shader luar disiapkan dengan lampu & bayangan final, supaya tidak ada sentakan saat pertama keluar toko
+  const ca = r.compileAsync && r.compileAsync.bind(r); if (ca) r.compileAsync = (s, ...a) => { luar(s); return ca(s, ...a); };
   r.render = (s, cam) => {
-    luar(s);
+    if (s !== out.s) { luar(s); last = ''; }
     SKY(s === c.store ? 1 : 0);
     if (s === out.s) { const home = !s.fog, w = G.w, p = c.pos(), x = G.ver + (home ? 'h' : 'o'); G.B.set([home ? .2 : .36, home ? .1 : .26, home ? 0 : .9, c.q() < 1 ? 1 : 0]); G.A[1] = home ? 0 : 1; G.A[2] = c.q() < 1 ? 2 : c.q() < 2 ? 5 : 8; G.tick(p.x, p.z, home ? 0 : 1);
       if (out.old) out.old.visible = false; G.sky.visible = !home; r.toneMappingExposure = home ? 1 : w.ex;
       if (x !== sig) { sig = x; if (home) out.asal.forEach(([l, i, h]) => { l.intensity = i; l.color.set(h); }); else { out.sun.color.set(w.sun); out.sun.intensity = w.k[0] * 1.5; out.he.color.set(w.hu); out.he.groundColor.set(w.hd); out.he.intensity = w.k[1] * 1.15; out.am.color.set(w.hu); out.am.intensity = w.k[2] * .75; if (out.fill) out.fill.intensity = .35 * (1 - w.n * .7); }
         const g = home ? 1 : 1 - w.n * .38; out.redup.forEach(m => m.color.setRGB(g, g, g + (1 - g) * .25)); if (G.bulb) G.bulb.emissiveIntensity = .1 + w.n; }
-      if (!home) { s.fog.color.set(w.hor); s.background.set && s.background.set(w.hor); out.sun.castShadow = c.q() > 0;
-        const sn = v => Math.round(v * 2) / 2, tx = sn(p.x), tz = sn(p.z); out.sun.target.position.set(tx, 0, tz); out.sun.position.set(tx + w.dir[0] * 2, w.dir[1] * 2, tz + w.dir[2] * 2); }
-      else out.sun.castShadow = false;
-      if (c.q() > 0 && (fr++ & 1) === 0) r.shadowMap.needsUpdate = true;
+      if (!home) { s.fog.color.set(w.hor); s.background.set && s.background.set(w.hor); const st2 = c.mobile ? 10 : .5, sn = v => Math.round(v / st2) * st2, tx = sn(p.x), tz = sn(p.z); out.sun.target.position.set(tx, 0, tz); out.sun.position.set(tx + w.dir[0] * 2, w.dir[1] * 2, tz + w.dir[2] * 2); }
+      // HP: bayangan benda diam cukup digambar saat pemain pindah 10 m (atau waktu berganti); desktop: selang-seling
+      if (home) { if (last !== 'h') { last = 'h'; r.shadowMap.needsUpdate = true; } } else { const kunci = x + out.sun.target.position.x + ',' + out.sun.target.position.z; if (kunci !== last || (!c.mobile && c.q() > 0 && (fr++ & 1) === 0)) { last = kunci; r.shadowMap.needsUpdate = true; } }
     } else if (s === c.store) { G.B.set([.22, .12, 0, c.q() < 1 ? 1 : 0]); G.tick(0, 0, 0); r.toneMappingExposure = 1; }
     return r0(s, cam);
   };
