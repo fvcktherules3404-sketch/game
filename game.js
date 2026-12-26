@@ -6,8 +6,8 @@ import { bindPay } from './pay.js?v=20261051';
 import { createWall, wallAuth } from './wall.js?v=7';
 import { createProfile } from './profile.js?v=3';
 import { createTryOn } from './tryon.js?v=52';
-import { createExt } from './outdoor.js?v=90';
-import * as TATA from './outdoor.js?v=90';
+import { createExt, eyeTurn, eyeDist } from './outdoor.js?v=91';
+import * as TATA from './outdoor.js?v=91';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=22';
@@ -702,13 +702,15 @@ function update(dt) {
 
 /* ---------- kamera + gambar tiap frame ---------- */
 const camPos = THREE ? new THREE.Vector3() : null, camTar = THREE ? new THREE.Vector3() : null; let camInit = false, camD = 2.5, lastFP = false, frameNo = 0, photoT = 0;
+const eyeC = {};
 function updateCamera(dt) {
   if (tryOn && tryOn.active) { tryOn.update(); return; }
   const act = started, yaw = act ? cam.yaw : t * .15, fpv = (fp || hpOn()) && act;
   const lim = fpv ? 1.25 : .8, lo = fpv ? -1.25 : -.4; if (act) cam.pitch = Math.max(lo, Math.min(lim, cam.pitch));
-  const p = act ? cam.pitch : .08, cp = Math.cos(p), sp = Math.sin(p), sy = Math.sin(yaw), cyw = Math.cos(yaw);
-  const dir = [sy * cp, sp, -cyw * cp], rgt = [cyw, 0, sy], px = act ? pl.x : 0, pz = act ? pl.z : 0;
   if (fpv !== lastFP) { camInit = false; lastFP = fpv; }
+  eyeTurn(eyeC, yaw, act ? cam.pitch : .08, dt, !camInit && !fpv || hpOn());
+  const p = eyeC.p, cp = Math.cos(p), sp = Math.sin(p), sy = Math.sin(eyeC.y), cyw = Math.cos(eyeC.y);
+  const dir = [sy * cp, sp, -cyw * cp], rgt = [cyw, 0, sy], px = act ? pl.x : 0, pz = act ? pl.z : 0;
   const bob = pl.moving ? Math.sin(pl.walk * 2) * .03 : Math.sin(t * 1.6) * .006;
   if (fpv) {
     const ex = px + sy * .08, ey = 1.62 + bob, ez = pz - cyw * .08;
@@ -718,8 +720,7 @@ function updateCamera(dt) {
   } else {
     const dist0 = act ? 2.5 : 5.4, off = act ? .38 : 0, ty = act ? 1.5 : 1.3;
     const inside = (x, y, z) => x > -7.75 && x < 7.75 && z > -5.8 && z < 5.8 && y > .3 && y < 3.2;
-    let dF = dist0; for (; dF > .5; dF -= .02) { if (inside(px - dir[0] * dF + rgt[0] * off, ty - dir[1] * dF, pz - dir[2] * dF + rgt[2] * off)) break; }
-    if (!camInit) { camD = dF; camInit = true; } else camD += (dF - camD) * (dF < camD ? 1 : 1 - Math.exp(-dt * 6));   // mendekat langsung (tak tembus tembok), menjauh pelan; posisi kamera menempel pemain (tanpa lag = tanpa getar)
+    camD = eyeDist(eyeC, dist0, d => inside(px - dir[0] * d + rgt[0] * off, ty - dir[1] * d, pz - dir[2] * d + rgt[2] * off), dt, !camInit); camInit = true;
     camTar.set(px + rgt[0] * off, ty, pz + rgt[2] * off);
     camPos.set(px - dir[0] * camD + rgt[0] * off, ty - dir[1] * camD, pz - dir[2] * camD + rgt[2] * off);
     camera.position.copy(camPos); camera.lookAt(camTar);
@@ -806,7 +807,7 @@ function initExt() {
     dpart(new THREE.BoxGeometry(.05, 2.3, .09), mF, 0, 1.15, 0); dg.add(doorM);
     [-.78, .78].forEach(x => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.4, .14), mF); f.position.set(.5 + x, 1.2, -5.55); dg.add(f); }); const lin = new THREE.Mesh(new THREE.BoxGeometry(1.66, .1, .14), mF); lin.position.set(.5, 2.35, -5.55); dg.add(lin);   // kusen tetap
     tryOn = createTryOn({ THREE, camera, getPM: () => PM, getPl: () => pl, S, colorOf, AR, rp, esc, openProduct, setPaused: setPausedExt, toast, cross: (fn, o) => ext ? ext.cross(fn, o) : fn() });
-    ext = createExt({ get music() { return music; }, THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, dj, vipNotice: k => dj.notice(k), tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
+    ext = createExt({ get music() { return music; }, THREE, renderer, camera, cv, toast, setPrompt, setPaused: setPausedExt, getPM: () => PM, getPl: () => pl, getCam: () => cam, isHP: () => hpOn(), getProducts: () => S.products, colorOf, rp, openProduct: id => openProduct(id, () => closePanel()), setRack: setOutRack, isFP: () => fp || hpOn(), moveMode: () => moveMode, motionOn, motionRestore, beep, animHuman, wallApi: createWall, profile: prof, openProfile, dj, vipNotice: k => dj.notice(k), tryOn, exitToStore, openPainter: o => openPainter({ ...o, setPaused: setPausedExt, toast }), openSticker: o => (trk('stiker', ext && ext.active ? 'luar' : 'toko'), openSticker)({ ...o, setPaused: setPausedExt, toast }) });
   } catch (e) { console.warn('outdoor init gagal', e); ext = null; tryOn = null; }
 }
 let mp = null, mpT = 0;
@@ -822,7 +823,7 @@ function frame(ts, xrFrame) {                          // v68: dijalankan render
   try { mpTick(ts); } catch (e) { console.warn('multiplayer', e); }
   const xrOn = !!(motion && motion.presenting()); if (motion) motion.frame(xrFrame);
   if (document.hidden && !xrOn) { lastT = ts; return; }
-  if (!xrOn && ts - lastR < 10.5) return;                      // layar 120Hz → render ~60fps (hemat baterai, HP tidak panas)
+  if (!xrOn && ts - lastR < 9.5) return;                      // layar 120Hz → render ~60fps (hemat baterai, HP tidak panas)
   lastR = ts;
   const dt = Math.min(.05, (ts - (lastT || ts)) / 1000); lastT = ts; t += dt;
   if (started && !paused && dt > 0) {                  // resolusi adaptif: turunkan resolusi dulu, baru kualitas (SEBELUM render: ganti ukuran mengosongkan kanvas = kedip)

@@ -67,6 +67,10 @@ export const DOOR_X = STORE.x1, DOOR_Z = 5.4;                                   
 export const BOUNDS = { out: [WORLD.L + .4, WORLD.N + .4, WORLD.R - .4, WORLD.S - .4], house: [HX + .7, -4.3, HX + 11.3, 3.6] };
 // --- fungsi murni (diuji di Node) ---
 export const approach = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));      // pendekatan halus (tak bergantung fps)
+/* kamera halus: arah pandang mengejar jari dengan pelan (tanpa lompatan titik sentuh), jarak dicari teliti lalu diperhalus (tidak bertingkat 10 cm) */
+export function eyeTurn(e, yaw, pitch, dt, snap) { const d = yaw - e.y; if (snap || e.y === undefined || Math.abs(d) > 1.2) { e.y = e.y1 = yaw; e.p = e.p1 = pitch; } else { const a = 1 - Math.exp(-dt * 32); e.y1 += (yaw - e.y1) * a; e.p1 += (pitch - e.p1) * a; e.y += (e.y1 - e.y) * a; e.p += (e.p1 - e.p) * a; } return e; }
+export function eyeDist(e, max, free, dt, snap) { let d = max; for (; d >= .3; d -= .1) if (free(d)) break; if (d < .3) d = .15; else if (d < max) { let a = d, b = d + .1; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (free(m)) a = m; else b = m; } d = a; }
+  e.d = snap || e.d === undefined ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * (d < e.d ? 18 : 5))); return e.d; }
 export const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const RECTS = m => [[WORLD.L + m, WORLD.N + m, WORLD.R - m, WORLD.S - m], [VIP.x0 + m, VIP.z0 + m, VIP.x1 - m, WORLD.N + .45], [VIP.x0 + m, WORLD.N - 1, WORLD.L + .45, VIP.zb - m]];
 const RECT_P = RECTS(.4), RECT_C = RECTS(.25);
@@ -875,15 +879,14 @@ export function createExt(c) {
     PM.g.visible = !fpv; if (c.animHuman) c.animHuman(PM, pl.walk, pl.moving); if (st.fy && !PM.glb && !sitS) PM.g.position.y += st.fy; if (sitS) sitPose(PM);
     blob.visible = !fpv; blob.position.set(pl.x, gy(pl.x, pl.z) + st.fy + .02, pl.z);
     const lim = fpv ? 1.25 : .8, lo = fpv ? -1.25 : -.4; cm.pitch = clamp(cm.pitch, lo, lim);
-    const p = cm.pitch, cp = Math.cos(p), sp2 = Math.sin(p), sy = Math.sin(cm.yaw), cy = Math.cos(cm.yaw), dir = [sy * cp, sp2, -cy * cp], rgt = [cy, 0, sy], px = pl.x, pz = pl.z;
+    const eye = eyeTurn(st.eye || (st.eye = {}), cm.yaw, cm.pitch, dt, !st.camPos && !fpv || !!(c.isHP && c.isHP())), p = eye.p, cp = Math.cos(p), sp2 = Math.sin(p), sy = Math.sin(eye.y), cy = Math.cos(eye.y), dir = [sy * cp, sp2, -cy * cp], rgt = [cy, 0, sy], px = pl.x, pz = pl.z;
     if (fpv) { const bob = pl.moving ? Math.sin(pl.walk * 2) * .03 : 0; cam.position.set(px + sy * .08, 1.62 + st.fy + bob, pz - cy * .08); cam.lookAt(cam.position.x + dir[0], cam.position.y + dir[1], cam.position.z + dir[2]); st.camPos = null; }
     else {
-      const home = st.zone === 'house', hy = 1.5 + st.fy - (sitS ? sitS.k * .25 : 0);
+      const home = st.zone === 'house', hyT = 1.5 + st.fy - (sitS ? sitS.k * .25 : 0), hy = st.camPos ? st.camPos.hy + (hyT - st.camPos.hy) * (1 - Math.exp(-dt * 12)) : hyT;
       const free = (x, y, z) => y > .3 && (home ? (y < 3.4 && x > HX + .3 && x < HX + 11.7 && z > -4.7 && z < 3.8) : (y < 40 && inRects(RECT_C, x, z) && !inBoxH(tall, x, y, z, .2)));   // kamera tidak boleh masuk bangunan / tembok / keluar tembok keliling
-      let cx = px - dir[0] * .15, cyy = hy - dir[1] * .15, cz = pz - dir[2] * .15;                // cadangan: tepat di belakang kepala bila semua jarak terhalang
-      for (let d = 3.6; d >= .3; d -= .1) { const ox = px - dir[0] * d + rgt[0] * .38, oy = hy - dir[1] * d, oz = pz - dir[2] * d + rgt[2] * .38; if (free(ox, oy, oz)) { cx = ox; cyy = oy; cz = oz; break; } }
-      if (!st.camPos) st.camPos = { x: cx, y: cyy, z: cz }; else { const a = 1 - Math.exp(-dt * 12); st.camPos.x += (cx - st.camPos.x) * a; st.camPos.y += (cyy - st.camPos.y) * a; st.camPos.z += (cz - st.camPos.z) * a; }
-      cam.position.set(st.camPos.x, st.camPos.y, st.camPos.z); cam.lookAt(px + rgt[0] * .38, hy, pz + rgt[2] * .38);
+      const d = eyeDist(eye, 3.6, d => free(px - dir[0] * d + rgt[0] * .38, hy - dir[1] * d, pz - dir[2] * d + rgt[2] * .38), dt, !st.camPos), sh = .38 * Math.min(1, d / .6);   // posisi kamera menempel pemain: karakter tidak bergoyang saat kamera diputar
+      st.camPos = { x: px - dir[0] * d + rgt[0] * sh, y: hy - dir[1] * d, z: pz - dir[2] * d + rgt[2] * sh, hy };
+      cam.position.set(st.camPos.x, st.camPos.y, st.camPos.z); cam.lookAt(px + rgt[0] * sh, hy, pz + rgt[2] * sh);
     }
     c.renderer.clear(); c.renderer.render(scene, cam);
   }
