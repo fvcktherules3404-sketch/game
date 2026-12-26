@@ -1,12 +1,12 @@
 /* grafis.js - TAMPILAN BARU (percobaan): langit, matahari siang/sore/malam, lampu jalan, kaca memantul, warna lebih hidup.
    Dipakai sama persis oleh Game Store dan City. Tidak menambah objek berat: hampir semuanya hitungan warna di shader.
-   KEMBALI KE TAMPILAN LAMA: tombol ✨ -> LAMA, atau buka alamat dengan ?grafis=lama. Mode lama tidak menyentuh apa pun.
+   Bawaan = LAMA; yang baru lewat tombol ✨ -> BARU atau ?grafis=baru. KEMBALI KE LAMA: tombol ✨ -> LAMA, atau buka alamat dengan ?grafis=lama. Mode lama tidak menyentuh apa pun.
    MENCABUT TOTAL: lihat KEMBALIKAN-GRAFIS.md. */
 const KEY = 'ftr.grafis', KEYT = 'ftr.waktu', ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 const q = new URLSearchParams(location.search);
 if (/^(lama|baru)$/.test(q.get('grafis') || '')) ls(KEY, q.get('grafis'));
 if (/^(auto|siang|sore|malam)$/.test(q.get('waktu') || '')) ls(KEYT, q.get('waktu'));
-export const grafisBaru = () => (q.get('grafis') || ls(KEY)) !== 'lama';
+export const grafisBaru = () => (q.get('grafis') || ls(KEY)) === 'baru';   // bawaan: LAMA. Jadikan BARU untuk semua: ganti menjadi !== 'lama'
 const mode = () => ls(KEYT) || 'auto';
 export const waktu = () => { const m = mode(); if (m !== 'auto') return m; const h = new Date().getHours() + new Date().getMinutes() / 60; return h >= 6 && h < 16 ? 'siang' : h >= 16 && h < 18.4 || h >= 5.2 && h < 6 ? 'sore' : 'malam'; };
 
