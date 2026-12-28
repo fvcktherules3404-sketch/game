@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/favicon.png"><link rel="apple-touch-icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261229">
+<link rel="stylesheet" href="style.css?v=20261230">
 <script defer src="ftr-track.js" data-site="game"></script></head>
 <body>
 <div id="ytHome"><div id="ytBox"><div id="ytP"></div></div></div>   <!-- pemutar musik; di depan popup musik saat dibuka, di belakang kanvas saat jadi layar DJ (dipindah lewat CSS saja, iframe tidak boleh pindah induk) -->
@@ -63,8 +63,9 @@
 <div id="panel" class="screen" hidden>
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="sheet-bar">
-      <button class="x" id="pBack" hidden>‹ KEMBALI</button>
-      <img class="sb-logo" src="assets/logo.png" alt=""><span id="pTitle"></span>
+      <button class="x" id="pBack" hidden>← Kembali</button>
+      <img class="sb-logo" src="assets/logo.png" alt=""><span id="pTitle"></span><div id="pSteps" hidden></div>
+      <button id="pBag" data-act="cart" aria-label="Keranjang" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="pBagN" hidden></b></button>
       <button class="x" id="pClose" aria-label="Tutup">✕</button>
     </div>
     <div id="pBody" class="sheet-body"></div>
@@ -74,6 +75,6 @@
 <div id="toast" role="status" hidden></div>   <!-- sesudah panel supaya pesan tetap terlihat saat katalog/produk terbuka -->
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js?v=20261293"></script>
+<script type="module" src="game.js?v=20261294"></script>
 </body>
 </html>

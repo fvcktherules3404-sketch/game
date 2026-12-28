@@ -1,5 +1,5 @@
-import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261052';
-import { initPhone } from './phone.js?v=20261062';
+import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261053';
+import { initPhone } from './phone.js?v=20261063';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
@@ -14,7 +14,7 @@ import { createMP } from './mp.js?v=22';
 import { createMusic } from './music.js?v=5';
 import { createDJ } from './dj.js?v=3';
 import { createMotion, MOVES, isHP, savedMove, saveMove, GAINS, savedGain, saveGain } from './motion.js?v=5';
-import { createChat } from './chat.js?v=2';
+import { createChat } from './chat.js?v=3';
 const $ = s => document.querySelector(s);
 const cv = $('#game');
 let paused = true, started = false, muted = localStorage.getItem('fvckgame.mute') === '1', t = 0;
@@ -33,7 +33,10 @@ let music = null;                                    // musik YouTube (music.js)
 const setCartN = n => { const e = $('#cartN'); e.textContent = n > 99 ? '99+' : n; e.hidden = !n; $('#bCart').setAttribute('aria-label', 'Tas belanja, ' + (n || 0) + ' barang'); };
 
 /* ---------- toast & dialog ---------- */
-let tt; function toast(m) { const e = $('#toast'); e.textContent = m; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 2600); }
+let tt; function toast(m, tb) {      // tb = [tulisan, aksi]: pesan putih dengan tombol
+  const e = $('#toast'); e.textContent = m; e.classList.toggle('terang', !!tb);
+  if (tb) { const b = document.createElement('button'); b.textContent = tb[0]; b.onclick = () => { e.hidden = true; tb[1](); }; e.append(b); }
+  e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, tb ? 3500 : 2600); }
 function say(title, text, act) {
   closeSay(); const d = document.createElement('div'); d.className = 'dlg'; d.id = 'say';
   d.innerHTML = `<b>${title}</b><p style="margin:8px 0 0"></p>${act ? '<div style="display:flex;gap:8px;margin-top:10px"></div>' : ''}`; d.querySelector('p').textContent = text;
