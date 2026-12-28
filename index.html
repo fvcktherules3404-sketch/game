@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>FVCKTHERULES — ENTER THE STORE</title>
+<title>FVCKTHERULES STORE · Toko 3D</title>
 <meta name="description" content="Toko virtual FVCKTHERULES. Soccer culture. Street attitude. Born to Disobey.">
 <meta name="theme-color" content="#c3effd">
 <link rel="icon" href="assets/favicon.png"><link rel="apple-touch-icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261228">
+<link rel="stylesheet" href="style.css?v=20261230">
 <script defer src="ftr-track.js" data-site="game"></script></head>
 <body>
 <div id="ytHome"><div id="ytBox"><div id="ytP"></div></div></div>   <!-- pemutar musik; di depan popup musik saat dibuka, di belakang kanvas saat jadi layar DJ (dipindah lewat CSS saja, iframe tidak boleh pindah induk) -->
@@ -36,10 +36,9 @@
     <div id="chatBox"></div>
   </div>
   <div id="prompt" hidden></div>
-  <div id="toast" hidden></div>
   <div id="touch">
     <div id="joy"><div id="knob"></div></div>
-    <button id="bAct">E</button>
+    <button id="bAct" aria-label="Tendang bola">tendang</button>
   </div>
 </div>
 
@@ -52,7 +51,7 @@
     <div class="btns">
       <button class="btn pri" id="bPlay">PLAY</button>
       <button class="btn" id="bQuick">KATALOG CEPAT</button>
-      <button class="btn" id="bHow">HOW TO PLAY</button>
+      <button class="btn" id="bHow">CARA MAIN</button>
       <a class="btn link" href="https://fucktherules.my.id/">kembali ke toko utama</a>
     </div>
     <div class="load" id="loadState"><i></i><span>Memuat katalog…</span></div>
@@ -64,15 +63,18 @@
 <div id="panel" class="screen" hidden>
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="sheet-bar">
-      <button class="x" id="pBack" hidden>‹ KEMBALI</button>
-      <img class="sb-logo" src="assets/logo.png" alt=""><span id="pTitle"></span>
+      <button class="x" id="pBack" hidden>← Kembali</button>
+      <img class="sb-logo" src="assets/logo.png" alt=""><span id="pTitle"></span><div id="pSteps" hidden></div>
+      <button id="pBag" data-act="cart" aria-label="Keranjang" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="pBagN" hidden></b></button>
       <button class="x" id="pClose" aria-label="Tutup">✕</button>
     </div>
     <div id="pBody" class="sheet-body"></div>
   </div>
 </div>
 
+<div id="toast" role="status" hidden></div>   <!-- sesudah panel supaya pesan tetap terlihat saat katalog/produk terbuka -->
+
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js?v=20261292"></script>
+<script type="module" src="game.js?v=20261294"></script>
 </body>
 </html>

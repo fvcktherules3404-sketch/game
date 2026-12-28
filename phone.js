@@ -1,6 +1,6 @@
 // phone.js — "HP" di dalam game: Berita & Diskusi diambil dari Firebase JURNAL (fvck-journal) milik web utama.
 // Hanya BACA (read-only), memakai query yang sama persis dengan journal.js di web utama. Membalas/bereaksi tetap lewat web utama.
-import { S, rp } from './shop.js?v=20261051';
+import { S, rp } from './shop.js?v=20261053';
 import { mulaiBayar, isPaying, waitText } from './pay.js?v=20261051';
 
 const JOURNAL_URL = 'https://jurnal-fucktherules.my.id', MAIN_URL = 'https://fucktherules.my.id/';
@@ -97,8 +97,8 @@ export function initPhone({ onOpen, onClose, onWeb, onCamera } = {}) {
     app.className = 'ph-app ph-homebg';
     app.innerHTML = `<div class="ph-widget"><div class="ph-bigtime">${tm}</div><div class="ph-date">${esc(dt)}</div></div>
     <div class="ph-grid">
-      <button data-open="berita"><span class="ph-ic" style="background:#ffca1f;color:#111">${ICON.news}</span><em>Berita</em></button>
-      <button data-open="diskusi"><span class="ph-ic" style="background:#d9d4c7;color:#111">${ICON.chat}</span><em>Diskusi</em></button>
+      <button data-open="berita"><span class="ph-ic" style="background:#ffd21f;color:#111">${ICON.news}</span><em>Berita</em></button>
+      <button data-open="diskusi"><span class="ph-ic" style="background:#45e08f;color:#111">${ICON.chat}</span><em>Diskusi</em></button>
       <button data-open="lacak"><span class="ph-ic" style="background:#ffe1b0;color:#111">${ICON.pack}</span><em>Lacak</em></button>
       <button data-open="resi"><span class="ph-ic" style="background:#c3effd;color:#111">${ICON.truck}</span><em>Cek Resi</em></button>
       <button data-cam><span class="ph-ic" style="background:#3b3a37;color:#fffdf3"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><em>Kamera</em></button>

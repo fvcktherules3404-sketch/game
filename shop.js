@@ -42,11 +42,20 @@ const $ = (s, r = document) => r.querySelector(s);
 /* ---------- UI panel ---------- */
 let ui = { onChange: () => {}, onCart: () => {}, toast: () => {}, beep: () => {} };
 export function bindUI(x) { ui = { ...ui, ...x }; }
-const P = { el: $('#panel'), body: $('#pBody'), title: $('#pTitle'), back: $('#pBack'), backFn: null };
-function show(title, html, backFn) {
+const P = { el: $('#panel'), sheet: $('#panel .sheet'), body: $('#pBody'), title: $('#pTitle'), back: $('#pBack'), bag: $('#pBag'), steps: $('#pSteps'), backFn: null };
+// o.web  : halaman bertema toko ('t-katalog', 't-detail', dst; warna latarnya di style.css, bagian TEMA TOKO). Tanpa o.web = lembaran biasa (cara main, profil).
+// o.step : 2 = alamat, 3 = ringkasan (sama dengan langkah di web)
+function show(title, html, backFn, o = {}) {
   P.el.hidden = false; P.title.textContent = title; P.body.innerHTML = html; P.body.scrollTop = 0;
+  P.sheet.className = 'sheet' + (o.web ? ' web ' + o.web : ''); tutupMdl();
+  P.steps.hidden = !o.step; P.steps.innerHTML = o.step ? ['pilih', 'alamat', 'ringkasan'].map((n, i) => `<span class="${i + 1 === o.step ? 'on' : ''}">${i + 1}<b>${n}</b></span>`).join('<i></i>') : '';
+  P.bag.hidden = !o.bag; lencanaTas();
   P.backFn = backFn || null; P.back.hidden = !backFn; view = ''; ui.onChange(true);
 }
+function lencanaTas() { const n = cartCount(), b = $('#pBagN'); b.textContent = n; b.hidden = !n; P.bag.setAttribute('aria-label', n ? `Keranjang, ${n} barang` : 'Keranjang'); }
+// kotak kecil di atas halaman: tabel ukuran, voucher, konfirmasi
+function mdl(html, cls = '') { tutupMdl(); const m = document.createElement('div'); m.className = 'mdl'; m.innerHTML = `<div class="mdl-in ${cls}" role="dialog" aria-modal="true">${html}</div>`; m.addEventListener('pointerdown', e => { if (e.target === m) tutupMdl(); }); P.sheet.append(m); }
+const tutupMdl = () => { const m = $('.mdl', P.sheet); m && m.remove(); };
 export function closePanel() { P.el.hidden = true; ui.onChange(false); }
 export const panelOpen = () => !P.el.hidden;
 $('#pClose').onclick = closePanel; $('#pBack').onclick = () => P.backFn && P.backFn();
@@ -74,13 +83,13 @@ export async function initShop(onUpdate) {
         status: p.status || '', colors: [AKS], stock: [AKS], thumb: p.thumbnail || '', design: p.desain || '', details: p.details || [],
         specs: p.specs || '', addons: [], dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0, kodePrefix: p.kodePrefix || '', poClosed: !!p.poClosed, order: p.order || 0, big: !!p.besar   // big = tampil besar menempel di tembok (game 3D), tanpa bingkai
       })).filter(p => ['pre', 'ready', 'sold'].includes(p.badge)).sort((a, b) => b.order - a.order);
-      notify(onUpdate); if (view === 'product' && !P.el.hidden && sel.pid) openProduct(sel.pid, P.backFn);
+      notify(onUpdate); if (view === 'product' && !P.el.hidden && sel.pid) openProduct(sel.pid, prodBack);
     }, err => { console.error('aksesoris', err); S.acc = []; notify(onUpdate); });
     if (S.fb.listenStok) S.fb.listenStok(docs => {
       stokMap = {}; stokPids = {};
       docs.forEach(d => { stokMap[d.id] = Number(d.qty) || 0; if (d.pid) stokPids[d.pid] = true; });
       notify(onUpdate);
-      if (view === 'product' && !P.el.hidden && sel.pid) openProduct(sel.pid, P.backFn);
+      if (view === 'product' && !P.el.hidden && sel.pid) openProduct(sel.pid, prodBack);
     });
     S.fb.onAuthStateChanged(S.fb.auth, u => { S.user = u; });
   } catch (e) { console.error('Gagal memuat firebase.js utama', e); S.status = 'error'; notify(onUpdate); }
@@ -106,11 +115,11 @@ const stateMsg = () => S.status === 'loading' ? '<div class="msg">Memuat katalog
 
 /* ---------- Keranjang ---------- */
 function loadCart() { try { const c = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); S.cart = Array.isArray(c) ? c.filter(i => i && i.pid && i.color && i.size && i.qty > 0).map(i => ({ ...i, addons: Array.isArray(i.addons) ? i.addons : [] })).slice(0, 50) : []; } catch { S.cart = []; } }
-function saveCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(S.cart)); } catch {} ui.onCart(cartCount()); }
+function saveCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(S.cart)); } catch {} ui.onCart(cartCount()); lencanaTas(); }
 export const cartCount = () => S.cart.reduce((n, i) => n + i.qty, 0);
 // Validasi tiap baris terhadap data katalog TERBARU (harga selalu dari Firestore, bukan dari localStorage)
-function lines() {
-  return S.cart.map(i => {
+function lines(src = S.cart) {
+  return src.map(i => {
     const p = byId(i.pid); let err = '';
     if (S.status !== 'ok') err = 'Katalog belum dimuat';
     else if (!p) err = 'Produk sudah tidak ada';
@@ -122,7 +131,10 @@ function lines() {
     return { ...i, p, err, unit, sub: p && !err ? unit * i.qty : 0 };
   });
 }
-const subtotal = () => lines().reduce((n, l) => n + l.sub, 0);
+const isiPesan = () => lines(co.item ? [co.item] : S.cart);      // yang sedang di-checkout: satu barang (beli sekarang) atau seluruh keranjang
+const subtotal = L => L.reduce((n, l) => n + l.sub, 0);
+const satuan = L => L.flatMap((l, i) => Array.from({ length: l.qty }, () => ({ ...l, i })));      // tampil satu baris per potong, sama dengan web
+const varian = l => l.p?.acc ? 'Aksesoris' : `${l.color} | ${l.size}${l.p && addonText(l.p, l.addons) ? ' + ' + addonText(l.p, l.addons) : ''}`;
 export function addToCart(pid, color, size, qty, addons = []) {
   const p = byId(pid);
   if (!orderable(p) || !p.colors.includes(color) || !sizeOk(p, color, size)) return false;
@@ -135,75 +147,117 @@ export function addToCart(pid, color, size, qty, addons = []) {
 }
 
 /* ---------- Katalog & produk ---------- */
-const FILTERS = { all: ['SEMUA', () => true], pre: ['PRE ORDER', p => p.badge === 'pre'], ready: ['READY STOCK', p => p.badge === 'ready'], sold: ['ARSIP', p => p.badge === 'sold'], acc: ['AKSESORIS', p => !!p.acc] };
-export function openCatalog(f = 'all') {
+// "katalog" = yang bisa dipesan, yang habis ada di arsip (sama dengan web)
+const FILTERS = {
+  all: ['Katalog', p => p.badge !== 'sold', 'Semua produk yang bisa kamu pesan sekarang, ready stock dan pre order.'],
+  pre: ['Pre Order', p => p.badge === 'pre', 'Produk yang sedang dibuka untuk pre order.'],
+  ready: ['Ready Stock', p => p.badge === 'ready', 'Produk yang siap kirim.'],
+  sold: ['Arsip', p => p.badge === 'sold', 'Koleksi yang sudah habis terjual.'],
+  acc: ['Aksesoris', p => !!p.acc, 'Pelengkap kaosmu.']
+};
+// label kartu: status dari admin; kalau isinya kosong atau hanya spasi, pakai nama jenisnya (dulu muncul lencana kuning tanpa tulisan)
+const lencana = p => String(p.status || '').replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, ' ').trim() || ({ pre: 'PRE ORDER', ready: 'READY STOCK', sold: 'SOLD' })[p.badge];
+let rak = 'all';
+export function openCatalog(f = rak) {
   if (!FILTERS[f]) f = 'all';
-  T('katalog', FILTERS[f][0]);
+  rak = f; T('katalog', FILTERS[f][0]);
   const list = S.products.concat(S.acc).filter(FILTERS[f][1]);
-  const tabs = Object.entries(FILTERS).map(([k, v]) => `<button class="chip ${k === f ? 'on' : ''}" data-act="cat" data-v="${k}">${v[0]}</button>`).join('');
-  const grid = list.map(p => `<button class="card ${p.badge === 'sold' ? 'sold' : ''}" data-act="prod" data-v="${esc(p.id)}">
-    <span class="badge">${esc(p.status || p.badge.toUpperCase())}</span><img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy">
-    <div class="t">${esc(p.name)}</div><div class="p">${esc(rp(p.priceN))}</div></button>`).join('');
-  show('KATALOG', `<div class="chips" style="margin-bottom:12px">${tabs}</div>${stateMsg() || (list.length ? `<div class="grid">${grid}</div>` : `<div class="msg">${f === 'acc' ? 'Belum ada aksesoris.' : 'Tidak ada produk di rak ini.'}</div>`)}
-    <div class="foot"><button class="pri" data-act="cart">TAS BELANJA (${cartCount()})</button></div>`);
+  const tabs = Object.entries(FILTERS).map(([k, v]) => `<button data-act="cat" data-v="${k}" ${k === f ? 'aria-current="page"' : ''}>${v[0]}</button>`).join('');
+  const grid = list.map(p => `<div class="kt" data-act="prod" data-v="${esc(p.id)}"><span class="lc ${p.badge}">${esc(lencana(p))}</span>
+    <img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy"><h3>${esc(p.name)}</h3><p>${esc(rp(p.priceN))}</p><button>${p.badge === 'sold' ? 'lihat' : 'select'}</button></div>`).join('');
+  show('fvcktherules', `<nav class="tabs-web">${tabs}</nav><div class="hal"><h2>${FILTERS[f][0]}</h2><p class="sub">${FILTERS[f][2]}</p>
+    ${stateMsg() || (list.length ? `<div class="kt-grid">${grid}</div>` : `<div class="kosong-web"><p>${f === 'acc' ? 'Belum ada aksesoris.' : 'Belum ada produk di sini.'}</p></div>`)}</div>`, null, { web: 't-katalog r-' + f, bag: true });
+  const on = $('.tabs-web [aria-current]'); if (on) on.parentNode.scrollLeft = on.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2;
 }
-let sel = { pid: '', color: '', size: '', qty: 1, addons: [] };
+let sel = { pid: '', color: '', size: '', addons: [] };
 function stokInfoText(p) {
   if (!stokTracked(p)) return '';
   const q = (sel.color && sel.size) ? stokQty(p, sel.color, sel.size) : stokTotal(p, sel.color);
   const lb = (sel.color && sel.size) ? 'Stok' : (sel.color ? `Stok ${sel.color}` : 'Total stok');
   return `<div class="stokinfo ${q <= 0 ? 'habis' : q <= 5 ? 'tipis' : ''}">${esc(q <= 0 ? `${lb}: habis` : `${lb}: ${q}${q <= 5 ? ' · tinggal sedikit!' : ''}`)}</div>`;
 }
+// bulatan contoh warna, daftarnya sama dengan web; nama yang tidak dikenal tampil tanpa bulatan
+const WARNA = { black: '#111', hitam: '#111', white: '#fff', putih: '#fff', red: '#d92b2b', merah: '#d92b2b', blue: '#2563c9', biru: '#2563c9', navy: '#1c2a4a', green: '#2e8b57', hijau: '#2e8b57', yellow: '#ffd21f', kuning: '#ffd21f', grey: '#8d8d8d', gray: '#8d8d8d', abu: '#8d8d8d', cream: '#f3e9d2', krem: '#f3e9d2', brown: '#6b4423', cokelat: '#6b4423', coklat: '#6b4423', maroon: '#6d1a2a', pink: '#f39ac0' };
+const contohWarna = nama => { const w = String(nama).toLowerCase().split(/[\s-]+/).map(k => WARNA[k]).filter(Boolean); return w.length ? `<i class="cw" style="background:${w[1] ? `linear-gradient(135deg,${w[0]} 50%,${w[1]} 50%)` : w[0]}"></i>` : ''; };
+let prodBack = () => openCatalog();                                 // tujuan tombol kembali di halaman produk (katalog atau toko 3D)
 export function openProduct(pid, back = () => openCatalog()) {
   const p = byId(pid); if (!p) return openCatalog();
   const lanjut = view === 'product' && sel.pid === pid;           // render ulang (pilih opsi / stok berubah): jangan lompat ke atas
-  const keep = lanjut ? P.body.scrollTop : 0;
+  const keep = lanjut ? P.body.scrollTop : 0, geser = lanjut ? $('.ft')?.scrollLeft || 0 : 0;
   if (!lanjut) T('produk', p.name);
-  if (sel.pid !== pid) sel = { pid, color: p.colors.length === 1 ? p.colors[0] : '', size: p.acc ? AKS : '', qty: 1, addons: [] };
+  prodBack = back || prodBack;
+  if (sel.pid !== pid) sel = { pid, color: p.colors.length === 1 ? p.colors[0] : '', size: p.acc ? AKS : '', addons: [] };
   if (sel.color && !warnaOk(p, sel.color)) sel.color = '';
   if (sel.size && !sizeOk(p, sel.color, sel.size)) sel.size = '';
   if (p.acc) { sel.color = AKS; sel.size = AKS; }                 // aksesoris: varian tunggal, tidak ada pilihan warna/ukuran
   sel.addons = sel.addons.filter(n => (p.addons || []).some(a => a.nama === n));
-  const ok = orderable(p);
-  const imgs = (p.details.length ? p.details : [p.thumb]).map(u => `<img src="${esc(u)}" alt="${esc(p.name)}" loading="lazy">`).join('');
-  const colors = p.colors.map(c => { const a = warnaOk(p, c); return `<button class="chip ${sel.color === c ? 'on' : ''}" ${a ? '' : 'disabled'} data-act="color" data-v="${esc(c)}">${esc(c)}</button>`; }).join('');
-  const sizes = SIZES.map(s => { const a = sizeOk(p, sel.color, s); return `<button class="chip ${sel.size === s ? 'on' : ''}" ${a ? '' : 'disabled'} data-act="size" data-v="${s}">${s}</button>`; }).join('');
-  const adds = (p.addons || []).map((a, i) => `<button class="chip addon ${sel.addons.includes(a.nama) ? 'on' : ''}" data-act="addon" data-v="${i}"><span>${esc(a.nama)}</span><b>+${esc(rp(a.harga))}</b></button>`).join('');
-  const why = ok ? '' : `<div class="msg err">${p.badge === 'sold' ? 'Produk ini sudah habis (arsip).' : p.poClosed ? 'Pre Order sudah ditutup.' : (stokTracked(p) && stokTotal(p) <= 0) ? 'Stok habis.' : 'Stok/varian belum tersedia.'}</div>`;
-  show(p.name.toUpperCase(), `<div class="slot">${imgs}</div><h2>${esc(p.name)}</h2><div class="price">${esc(rp(unitPrice(p, sel.addons)))} <small style="color:var(--g3);font-size:12px">${esc(p.status)}</small></div>
-    ${why}${ok ? `${p.acc ? '' : `<div class="lbl">PILIH WARNA</div><div class="chips colors">${colors}</div>
-    <div class="lbl">PILIH UKURAN</div><div class="chips sizes">${sizes}</div>`}${stokInfoText(p)}
-    ${adds ? `<div class="lbl">TAMBAHAN (OPSIONAL)</div><div class="addons">${adds}</div>` : ''}
-    ${p.acc ? '' : '<button class="guide" data-act="guide">Panduan ukuran (Size Guide)</button>'}
-    <div class="lbl">JUMLAH</div><div class="qty"><button data-act="qty" data-v="-1">−</button><b id="qv">${sel.qty}</b><button data-act="qty" data-v="1">+</button></div>
-    <div class="err-t" id="perr"></div><div class="foot"><button class="accent" data-act="add">ADD TO CART</button></div>` : ''}
-    <div class="specs"><div class="lbl" style="margin-top:0">SPESIFIKASI PRODUK</div><div class="specs-t">${p.specs ? rich(p.specs) : 'Spesifikasi belum tersedia.'}</div></div>`, back);
-  P.body.dataset.pid = pid; P.backFn = back; view = 'product'; P.body.scrollTop = keep;
+  const ok = orderable(p), foto = p.details.length ? p.details : [p.thumb];
+  const imgs = foto.map(u => `<img src="${esc(u)}" alt="${esc(p.name)}" loading="lazy">`).join('');
+  const op = (akt, a, act, v, isi) => `<button class="op ${akt && a ? 'on' : ''}" aria-pressed="${!!(akt && a)}" ${a ? '' : 'disabled'} data-act="${act}" data-v="${esc(v)}">${isi}</button>`;
+  const colors = p.colors.map(c => op(sel.color === c, warnaOk(p, c), 'color', c, contohWarna(c) + esc(c))).join('');
+  const sizes = SIZES.map(s => op(sel.size === s, sizeOk(p, sel.color, s), 'size', s, s)).join('');
+  const adds = (p.addons || []).map((a, i) => `<button class="op tb ${sel.addons.includes(a.nama) ? 'on' : ''}" role="checkbox" aria-checked="${sel.addons.includes(a.nama)}" data-act="addon" data-v="${i}"><span>${esc(a.nama)}</span><b>+${esc(rp(a.harga))}</b></button>`).join('');
+  const habis = p.badge === 'sold' || p.poClosed || (stokTracked(p) && stokTotal(p) <= 0);
+  const why = ok ? '' : `<div class="stokinfo habis">${p.badge === 'sold' ? 'Produk ini sudah habis (arsip).' : p.poClosed ? 'Pre order sudah ditutup.' : habis ? 'Stok habis.' : 'Varian belum tersedia.'}</div>`;
+  const wa = 'https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya soal ${p.name}.`);
+  show(p.name, `<div class="hal"><div class="ft-w"><div class="ft">${imgs}</div><span class="ft-n" ${foto.length < 2 ? 'hidden' : ''}>1/${foto.length}</span></div>
+    <h2 class="nm">${esc(p.name)}</h2><div class="hrg">${esc(rp(unitPrice(p, sel.addons)))}</div><p class="dp-web" id="detDp" hidden></p>${why}
+    ${ok && !p.acc ? `<div class="pil" id="aW"><div class="sl"><span>PILIH WARNA</span></div><div class="ops">${colors}</div></div>
+    <div class="pil" id="aU"><div class="sl"><span>PILIH UKURAN</span><button class="lk" data-act="guide">Tabel ukuran</button></div><div class="ops">${sizes}</div></div>` : ''}${ok ? stokInfoText(p) : ''}
+    ${ok && adds ? `<div class="sl"><span>TAMBAHAN (OPSIONAL)</span></div><div class="ops satu">${adds}</div>` : ''}
+    ${ok && !p.acc && sel.color && sel.size ? `<div class="pilihan"><span>${esc([sel.color, sel.size, ...sel.addons].join(' · '))}</span><b>${rp(unitPrice(p, sel.addons))}</b></div>` : ''}
+    <div class="beli"><button class="tas" data-act="add" aria-label="Masukkan keranjang" ${ok ? '' : 'disabled'}>${IKON_TAS}</button><button class="hitam" data-act="beli" ${ok ? '' : 'disabled'}>${ok ? 'BELI SEKARANG' : habis ? 'SUDAH HABIS' : 'BELUM TERSEDIA'}</button></div>
+    <ul class="info-web"><li>Ongkir J&amp;T dihitung dari alamatmu</li><li><a href="${esc(wa)}" target="_blank" rel="noopener">Tanya via WhatsApp</a></li></ul>
+    <div class="spek"><div class="sl"><span>Spesifikasi produk</span></div><div class="specs-t">${p.specs ? rich(p.specs) : 'Spesifikasi belum tersedia.'}</div></div></div>`, prodBack, { web: 't-detail', bag: true });
+  P.body.dataset.pid = pid; view = 'product'; P.body.scrollTop = keep;
+  const ft = $('.ft'); ft.scrollLeft = geser;
+  ft.addEventListener('scroll', () => { const f = [...ft.children], t = ft.scrollLeft + ft.clientWidth / 2; let i = f.findIndex(x => x.offsetLeft - ft.offsetLeft + x.offsetWidth > t); if (i < 0) i = f.length - 1; $('.ft-n').textContent = `${i + 1}/${f.length}`; }, { passive: true });
+  if (ok) muatBayar().then(() => { const el = $('#detDp'); if (!el || view !== 'product' || sel.pid !== pid || !payS || !S.fb.hitungMinDP || p.dpAllowed === 'no') return;
+    const total = unitPrice(p, sel.addons), min = minDP(total, [{ p, unit: total, qty: 1 }]); el.hidden = !(min < total); el.textContent = `Bisa DP mulai ${rp(min)}`; });
 }
+const IKON_TAS = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>';
+const IKON_HAPUS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>';
+function kurangPilihan() {                                         // pilihan yang masih kosong ditandai merah lalu digulirkan ke layar
+  if (sel.color && sel.size) return false;
+  $('#aW')?.classList.toggle('kurang', !sel.color); $('#aU')?.classList.toggle('kurang', !sel.size);
+  $(sel.color ? '#aU' : '#aW')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ui.toast(sel.color ? 'PILIH UKURAN DULU!' : sel.size ? 'PILIH WARNA DULU!' : 'PILIH WARNA & UKURAN!'); return true;
+}
+function masukTas() {
+  if (kurangPilihan()) return;
+  const p = byId(sel.pid), r = addToCart(sel.pid, sel.color, sel.size, 1, sel.addons);
+  if (r === true) { T('tas', p?.name); ui.beep('add'); ui.toast('masuk keranjang', ['lihat', () => openCart()]); }
+  else ui.toast(r === 'stok' ? `STOK TINGGAL ${stokQty(p, sel.color, sel.size)}, SUDAH DI KERANJANG!` : 'STOK VARIAN INI HABIS!');
+}
+function beliSekarang() {                                          // langsung ke alamat dengan satu barang ini; isi keranjang tidak disentuh
+  if (kurangPilihan()) return;
+  const p = byId(sel.pid); if (!orderable(p) || (stokTracked(p) && stokQty(p, sel.color, sel.size) <= 0)) return ui.toast('STOK VARIAN INI HABIS!');
+  mulaiCheckout({ pid: sel.pid, color: sel.color, size: sel.size, qty: 1, addons: [...sel.addons] });
+}
+const UKURAN = [['S', 47, 65], ['M', 49, 69], ['L', 51, 71], ['XL', 54, 74], ['XXL', 56, 76], ['XXXL', 58, 78]];      // sama dengan tabel di web
 function openSizeGuide() {
-  show('PANDUAN UKURAN', `<img src="${MAIN_ORIGIN}/size.jpg" alt="Panduan ukuran" style="width:100%;border-radius:18px;background:#fff;display:block">`, () => openProduct(sel.pid, P.backFn));
+  mdl(`<h3>Panduan Ukuran</h3><p>Ukur kaos yang biasa kamu pakai, lalu cari angka yang paling dekat.</p>
+    <table><tr><th>Ukuran</th><th>Lebar (cm)</th><th>Panjang (cm)</th></tr>${UKURAN.map(u => `<tr class="${u[0] === sel.size ? 'on' : ''}"><td><b>${u[0]}</b></td><td>${u[1]}</td><td>${u[2]}</td></tr>`).join('')}</table>
+    <div class="mdl-b"><button data-act="mtutup">TUTUP</button></div>`);
 }
 
 /* ---------- Tas ---------- */
 export function openCart() {
   T('keranjang');
-  const L = lines();
-  const body = !L.length ? '<div class="msg">Tas masih kosong. Ambil kaos dari rak atau aksesoris dari meja.</div>' : L.map((l, i) => `<div class="line">
-    <img src="${esc(l.p?.thumb || '')}" alt=""><div class="m"><b>${esc(l.p?.name || 'Produk dihapus')}</b><small>${l.p?.acc ? 'Aksesoris' : esc(l.color) + ' | ' + esc(l.size)}${l.p ? esc(addonText(l.p, l.addons) ? ' + ' + addonText(l.p, l.addons) : '') : ''}</small>
-    ${l.err ? `<small style="color:var(--red)">${esc(l.err)}</small>` : `<small>${rp(l.unit)} × ${l.qty} = ${rp(l.sub)}</small>`}</div>
-    <div class="qty"><button data-act="cq" data-i="${i}" data-v="-1">−</button><b>${l.qty}</b><button data-act="cq" data-i="${i}" data-v="1">+</button></div>
-    <button data-act="cdel" data-i="${i}" aria-label="Hapus">✕</button></div>`).join('');
-  const bad = L.some(l => l.err);
-  show('TAS BELANJA', `${body}${L.length ? `<div class="row tot"><span>SUBTOTAL</span><span>${rp(subtotal())}</span></div>
-    ${bad ? '<div class="err-t">Hapus item bermasalah (merah) sebelum checkout.</div>' : ''}
-    <div class="foot"><button class="pri" data-act="checkout" ${bad || S.status !== 'ok' ? 'disabled' : ''}>KE KASIR / CHECKOUT</button><button data-act="cat" data-v="all">LANJUT BELANJA</button></div>` : ''}`);
+  const L = lines(), bad = L.some(l => l.err), kembali = view === 'product' ? () => openProduct(sel.pid, prodBack) : view === 'cart' ? P.backFn : () => openCatalog();
+  show('Keranjang', `<div class="hal"><h2>Keranjang</h2>${!L.length ? `<div class="kosong-web">${IKON_TAS}<b>Keranjang kosong</b><p>Pilih kaosnya dulu, nanti muncul di sini.</p><button class="hitam" data-act="cat" data-v="all">LIHAT KATALOG</button></div>`
+    : `${satuan(L).map(l => `<div class="it"><img src="${esc(l.p?.thumb || '')}" alt=""><div><b>${esc(l.p?.name || 'Produk dihapus')}</b><small>${esc(varian(l))}</small>${l.err ? `<strong class="merah">${esc(l.err)}</strong>` : `<strong>${rp(l.unit)}</strong>`}</div><button data-act="cdel" data-i="${l.i}" aria-label="Hapus">${IKON_HAPUS}</button></div>`).join('')}
+    <div class="it-tot"><span>TOTAL</span><b>${rp(subtotal(L))}</b></div>${bad ? '<p class="cat-web merah">Hapus dulu barang yang bertanda merah.</p>' : ''}
+    <button class="hitam penuh" data-act="checkout" ${bad || S.status !== 'ok' ? 'disabled' : ''}>CHECKOUT</button>
+    <p class="cat-web">Ongkir dihitung di langkah berikutnya.<br><button class="lk" data-act="cat" data-v="all">Tambah produk lain</button></p>`}</div>`, kembali, { web: 't-keranjang' });
+  view = 'cart';
 }
 
 /* ---------- Checkout ---------- */
-const coBaru = () => ({ f: {}, ongkir: 0, areaId: '', voucher: null, busy: false, tok: 0 });
+const coBaru = () => ({ item: null, f: {}, ongkir: 0, berat: 0, areaId: '', voucher: null, busy: false, tok: 0 });      // item = barang "beli sekarang", null = seluruh keranjang
 let co = coBaru();
 function calc() {
-  const sub = subtotal(); let d = 0; const v = co.voucher;
+  const sub = subtotal(isiPesan()); let d = 0; const v = co.voucher;
   if (v) d = v.tipe === 'nominal' ? Number(v.nilai) : v.tipe === 'persen' ? Math.round(sub * Number(v.nilai) / 100) : v.tipe === 'free_ongkir' ? co.ongkir : 0;
   d = Math.max(0, Math.min(d, sub + co.ongkir));
   return { sub, ongkir: co.ongkir, d, total: sub + co.ongkir - d };
@@ -213,46 +267,68 @@ const tc = s => s.toLowerCase().split(' ').map(w => ['DKI', 'DIY', 'NAD', 'NTB',
 const wc = {};
 async function wil(path) { if (wc[path]) return wc[path]; let r; try { r = await fetch(WILAYAH + path); if (!r.ok) throw 0; } catch { await new Promise(x => setTimeout(x, 700)); r = await fetch(WILAYAH + path); } const j = await r.json(); return (wc[path] = j.data || j); }
 
-export function openCheckout() {
-  if (!lines().length) return openCart();
-  T('checkout');
-  const f = co.f; if (S.user && !f.email) f.email = S.user.email || '';
-  show('CHECKOUT — KASIR', `<div class="note">Data pengiriman sama seperti di toko utama. Setelah ini kamu bayar lewat <b>Midtrans</b> (QRIS, e-wallet, virtual account bank, dll). Status pesanan berubah otomatis, tanpa upload bukti.</div>
-    <div id="authBox">${S.user ? `<div class="note">Login sebagai ${esc(S.user.email)}. Pesanan masuk ke riwayat akunmu.</div><button data-act="logout" style="width:100%">LOGOUT</button>` : `<button data-act="loginToggle" style="width:100%">LOGIN (OPSIONAL)</button><div id="loginForm" hidden><input id="lgE" type="email" placeholder="Email akun toko" autocomplete="email"><input id="lgP" type="password" placeholder="Password" autocomplete="current-password"><button data-act="login" class="pri" style="width:100%">MASUK</button><div class="err-t" id="lgErr"></div></div>`}</div>
-    <label class="f">NAMA LENGKAP</label><input data-f="nama" value="${esc(f.nama)}" autocomplete="name">
-    <label class="f">NO. WHATSAPP</label><input data-f="wa" value="${esc(f.wa)}" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx">
-    <label class="f">EMAIL</label><input data-f="email" type="email" value="${esc(f.email)}" autocomplete="email">
-    <label class="f">ALAMAT LENGKAP (jalan, no, RT/RW)</label><input data-f="alamat" value="${esc(f.alamat)}" autocomplete="street-address">
-    <label class="f">PROVINSI</label><select id="sProv"><option value="">Memuat…</option></select>
-    <label class="f">KOTA / KABUPATEN</label><select id="sKota" disabled><option value="">Pilih provinsi dulu</option></select>
-    <label class="f">KECAMATAN</label><select id="sKec" disabled><option value="">Pilih kota dulu</option></select>
-    <label class="f">KELURAHAN / DESA</label><select id="sKel" disabled><option value="">Pilih kecamatan dulu</option></select>
-    <label class="f">KODE POS</label><input id="inZip" data-f="zip" value="${esc(f.zip)}" inputmode="numeric" maxlength="5">
-    <div class="note" id="ongkirTxt">Ongkir muncul setelah kelurahan dipilih.</div>
-    <div style="display:flex;gap:8px"><input id="vIn" placeholder="Kode voucher" style="margin:0;text-transform:uppercase"><button data-act="voucher" style="flex:none">PAKAI</button></div>
-    <div class="err-t" id="vMsg"></div><div id="sum"></div><div class="err-t" id="fErr"></div>
-    <div class="foot"><button class="pri" data-act="toPay">LANJUT KE PEMBAYARAN</button></div>`, () => openCart());
-  initWilayah(); renderSum();
+const jmlPcs = () => isiPesan().reduce((n, l) => n + l.qty, 0);
+const berat = () => jmlPcs() * 250;                               // sama dengan toko utama: 250 g per barang
+export function openCheckout() { if (!S.cart.length) return openCart(); mulaiCheckout(null); }
+function mulaiCheckout(item) { co.item = item; co.voucher = null; resetPay(); T('checkout'); alamat(); }
+
+/* Langkah 2: alamat. Kolom, urutan, dan pesannya sama dengan halaman "Kirim ke mana?" di web. */
+const kolom = (id, label, isi) => `<div class="ig" data-k="${id}"><label for="i_${id}">${label}</label>${isi}</div>`;
+function alamat() {
+  const f = co.f, L = isiPesan(); if (!L.length) return openCart();
+  if (S.user && !f.email) f.email = S.user.email || '';
+  const pilih = (id, label, ph) => kolom(id, label, `<select id="i_${id}" disabled><option value="">${ph}</option></select>`);
+  show('Kirim ke mana?', `<div class="hal"><h2>Kirim ke mana?</h2>${satuan(L).map(l => `<div class="rk"><img src="${esc(l.p?.thumb || '')}" alt=""><p><b>${esc(l.p?.name || '')}</b><span>${esc(varian(l))}</span></p><strong>${rp(l.unit)}</strong></div>`).join('')}
+    <div class="fb">Data penerima</div>
+    ${kolom('nama', 'Nama lengkap', `<input id="i_nama" data-f="nama" value="${esc(f.nama)}" autocomplete="name" placeholder="Nama penerima">`)}
+    ${kolom('wa', 'Nomor WhatsApp', `<input id="i_wa" data-f="wa" type="tel" value="${esc(f.wa)}" inputmode="tel" autocomplete="tel" placeholder="081234567890">`)}
+    ${kolom('email', 'Email <span>(opsional)</span>', `<input id="i_email" data-f="email" type="email" value="${esc(f.email)}" autocomplete="email" placeholder="email@example.com">`)}
+    <div class="fb">Alamat</div>
+    ${pilih('prov', 'Provinsi', 'Memuat...')}${pilih('kota', 'Kota / Kab', 'Pilih provinsi dulu')}${pilih('kec', 'Kecamatan', 'Pilih kota dulu')}${pilih('kel', 'Kelurahan', 'Pilih kecamatan dulu')}
+    <p class="kp" id="kodePos" hidden></p>
+    ${kolom('alamat', 'Alamat detail', `<textarea id="i_alamat" data-f="alamat" rows="3" autocomplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, patokan">${esc(f.alamat)}</textarea>`)}
+    <div class="ok-web" id="ongkirTxt"></div>
+    <button class="hitam penuh" data-act="toRingkas">LANJUT</button></div>`, () => co.item ? openProduct(co.item.pid, prodBack) : openCart(), { web: 't-alamat', step: 2 });
+  view = 'alamat'; tulisOngkir(); initWilayah(); isiProfil();
 }
-function renderSum() {
-  const c = calc(); const el = $('#sum'); if (!el) return;
-  el.innerHTML = lines().map(l => `<div class="row"><span>${esc(l.p?.name)}${l.p?.acc ? '' : ` (${esc(l.color)}|${esc(l.size)}${l.p ? esc(addonText(l.p, l.addons) ? ' + ' + addonText(l.p, l.addons) : '') : ''})`} ×${l.qty}</span><span>${rp(l.sub)}</span></div>`).join('') +
-    `<div class="row"><span>Subtotal</span><span>${rp(c.sub)}</span></div><div class="row"><span>Ongkir (J&amp;T)</span><span>${c.ongkir ? rp(c.ongkir) : '—'}</span></div>` +
-    (co.voucher ? `<div class="row"><span>Voucher ${esc(co.voucher.kode)}</span><span>− ${rp(c.d)}</span></div>` : '') + `<div class="row tot"><span>TOTAL</span><span>${rp(c.total)}</span></div>`;
+// akun yang sedang masuk: kolom yang masih kosong diisi dari profil toko (sama dengan web)
+async function isiProfil() {
+  if (!S.user || !S.fb.getCustomerProfile) return;
+  try { const p = await S.fb.getCustomerProfile(S.user.uid), f = co.f; if (!p || view !== 'alamat') return;
+    [['nama', p.nama], ['wa', p.noHp], ['alamat', p.alamat]].forEach(([k, v]) => { const el = $('#i_' + k); if (v && el && !el.value) { el.value = v; f[k] = v; } });
+    if (!f.prov && p.provinsi && p.kelurahan) { Object.assign(f, { prov: p.provinsi, kota: p.kota || '', kec: p.kecamatan || '', kel: p.kelurahan }); initWilayah(); }
+  } catch (e) { console.warn('profil', e); }
 }
+function tulisOngkir(pesan, gagal) {
+  const el = $('#ongkirTxt'); if (!el) return; el.className = 'ok-web' + (gagal ? ' gagal' : co.ongkir ? ' siap' : '');
+  if (gagal) { const barang = isiPesan().map(l => (l.p?.name || '') + (l.p?.acc ? '' : ` ukuran ${l.size}`)).join(', ');
+    el.innerHTML = `<p>${esc(pesan)}</p><button data-act="ulangOngkir">COBA LAGI</button><a href="https://wa.me/6285725706337?text=${encodeURIComponent(`Halo, saya mau tanya ongkir untuk ${barang}.`)}" target="_blank" rel="noopener">Tanya ongkir via WhatsApp</a>`; }
+  else if (co.ongkir) el.innerHTML = `<span>Ongkir J&amp;T</span><b>${rp(co.ongkir)}</b><span>Total</span><b>${rp(calc().total)}</b>`;
+  else el.textContent = pesan || 'Ongkir J&T muncul setelah kelurahan dipilih.';
+}
+const tulisPos = () => { const el = $('#kodePos'); if (el) { el.hidden = !co.f.zip; el.innerHTML = `Kode pos <b>${esc(co.f.zip)}</b>`; } };
+let wilTok = 0;
 async function initWilayah() {
-  const sP = $('#sProv'), sK = $('#sKota'), sC = $('#sKec'), sL = $('#sKel'); const f = co.f;
-  const rst = (s, t) => { s.innerHTML = `<option value="">${t}</option>`; s.disabled = true; };
-  try { sP.innerHTML = opt((await wil('/provinces.json')).map(p => [tc(p.name), p.id]), 'Pilih provinsi…'); } catch { sP.innerHTML = '<option value="">Gagal memuat, buka ulang</option>'; return; }
-  const code = s => s.selectedOptions[0]?.dataset.c;
-  const setOng = (t) => { $('#ongkirTxt').textContent = t; co.ongkir = 0; co.areaId = ''; renderSum(); };
-  sP.onchange = async () => { f.prov = sP.value; rst(sK, 'Memuat…'); rst(sC, 'Pilih kota dulu'); rst(sL, 'Pilih kecamatan dulu'); setOng('Pilih alamat lengkap untuk ongkir.'); if (!sP.value) return;
-    sK.innerHTML = opt((await wil(`/regencies/${code(sP)}.json`)).map(r => [tc(r.name), r.id]), 'Pilih kota…'); sK.disabled = false; };
-  sK.onchange = async () => { f.kota = sK.value; rst(sC, 'Memuat…'); rst(sL, 'Pilih kecamatan dulu'); setOng('Pilih alamat lengkap untuk ongkir.'); if (!sK.value) return;
-    sC.innerHTML = opt((await wil(`/districts/${code(sK)}.json`)).map(r => [tc(r.name), r.id]), 'Pilih kecamatan…'); sC.disabled = false; };
-  sC.onchange = async () => { f.kec = sC.value; rst(sL, 'Memuat…'); setOng('Pilih alamat lengkap untuk ongkir.'); if (!sC.value) return;
-    sL.innerHTML = opt((await wil(`/villages/${code(sC)}.json`)).map(r => [tc(r.name), r.id, r.postal_code || r.postalCode || r.kodepos || '']), 'Pilih kelurahan…'); sL.disabled = false; };
-  sL.onchange = () => { f.kel = sL.value; const z = sL.selectedOptions[0]?.dataset.z; if (z) { $('#inZip').value = z; f.zip = z; } hitungOngkir(); };
+  const tok = ++wilTok, f = co.f, D = [['prov', 'Pilih provinsi...', 'provinsi'], ['kota', 'Pilih kota...', 'kota'], ['kec', 'Pilih kecamatan...', 'kecamatan'], ['kel', 'Pilih kelurahan...', '']];
+  const el = D.map(d => $('#i_' + d[0])), code = s => s.selectedOptions[0]?.dataset.c, basi = () => tok !== wilTok || !el[0].isConnected;
+  const url = i => i ? [, `/regencies/${code(el[0])}.json`, `/districts/${code(el[1])}.json`, `/villages/${code(el[2])}.json`][i] : '/provinces.json';
+  const kosongkan = i => { for (let k = i; k < 4; k++) { f[D[k][0]] = ''; el[k].innerHTML = `<option value="">Pilih ${D[k - 1][2]} dulu</option>`; el[k].disabled = true; } f.zip = ''; f.kode = ''; tulisPos(); co.tok++; co.ongkir = 0; co.areaId = ''; tulisOngkir(); };
+  const muat = async i => {
+    el[i].innerHTML = '<option value="">Memuat...</option>'; el[i].disabled = true;
+    try { const r = await wil(url(i)); if (basi()) return false; el[i].innerHTML = opt(r.map(x => [tc(x.name), x.id, x.postal_code || x.postalCode || x.kodepos || '']), D[i][1]); el[i].disabled = false; return true; }
+    catch { if (!basi()) el[i].innerHTML = '<option value="">Gagal memuat, buka ulang halaman ini</option>'; return false; }
+  };
+  const kelDipilih = () => { f.zip = el[3].selectedOptions[0]?.dataset.z || ''; f.kode = code(el[2]) || ''; tulisPos(); };
+  [0, 1, 2].forEach(i => el[i].onchange = async () => { kosongkan(i + 1); f[D[i][0]] = el[i].value; salah(D[i][0], ''); if (el[i].value) await muat(i + 1); });
+  el[3].onchange = () => { f.kel = el[3].value; salah('kel', ''); kelDipilih(); hitungOngkir(); };
+  // kembali ke halaman ini (atau dari profil): pilihan lama dipasang lagi berurutan
+  for (let i = 0; i < 4; i++) {
+    if (!await muat(i)) return;
+    const mau = f[D[i][0]]; if (!mau) return;
+    const o = [...el[i].options].find(o => o.value.toLowerCase() === mau.toLowerCase()); if (!o) { if (i < 3) kosongkan(i + 1); f[D[i][0]] = ''; return; }
+    el[i].value = o.value; f[D[i][0]] = o.value;
+  }
+  kelDipilih(); if (!co.ongkir || co.berat !== berat()) hitungOngkir(); else tulisOngkir();
 }
 async function gas(q, tries = 2) {
   for (let i = 0; i < tries; i++) { const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
@@ -260,54 +336,72 @@ async function gas(q, tries = 2) {
   return null;
 }
 async function hitungOngkir() {
-  const f = co.f, tok = ++co.tok, T = $('#ongkirTxt'); co.ongkir = 0; co.areaId = ''; renderSum();
-  if (!f.kel) return; T.textContent = 'Mencari area pengiriman…';
+  const f = co.f, tok = ++co.tok, b = berat(); co.ongkir = 0; co.areaId = ''; co.berat = b;
+  if (!f.kel) return tulisOngkir();
+  tulisOngkir('Mencari ongkir ke alamatmu...');
+  const jadi = (area, harga) => { co.areaId = area; co.ongkir = harga; tulisOngkir(); };
+  // jalur utama sama dengan web: server pembayaran toko, per kode kecamatan. Kalau gagal, jalur lama (cari area Biteship) di bawah.
+  if (f.kode) { try { const h = Number((await payApi('/ongkir', { kode: f.kode, berat: b })).harga) || 0; if (tok !== co.tok) return; if (h > 0) return jadi('kec-' + f.kode, h); } catch (e) { console.warn('ongkir', e); } }
+  if (tok !== co.tok) return;
   const ps = [f.zip ? gas('endpoint=search&input=' + encodeURIComponent(f.zip)) : null, gas('endpoint=search&input=' + encodeURIComponent(`${f.kel} ${f.kec}`)), gas('endpoint=search&input=' + encodeURIComponent(f.kel))];
-  const [a, b, c] = await Promise.all(ps); if (tok !== co.tok) return;
-  const areas = (a?.areas?.length ? a.areas : b?.areas?.length ? b.areas : c?.areas) || [];
-  if (!areas.length) { T.textContent = 'Pengiriman ke area ini belum tersedia / server lambat. Coba pilih ulang kelurahan.'; return; }
-  const has = (x, s) => (x.label || '').toUpperCase().includes(s.toUpperCase());
-  const m = areas.find(x => has(x, f.kel) && has(x, f.kec)) || areas.find(x => has(x, f.kel)) || areas[0];
-  const berat = lines().reduce((n, l) => n + l.qty, 0) * 250;     // sama dengan toko utama: 250 g per item
-  T.textContent = 'Menghitung ongkir…';
-  const r = await gas(`endpoint=rates&dest=${m.id}&weight=${berat}`); if (tok !== co.tok) return;
-  if (r?.pricing?.length) { co.areaId = m.id; co.ongkir = Number(r.pricing[0].price) || 0; T.textContent = `Ongkos Kirim (J&T): ${rp(co.ongkir)}`; if (co.voucher?.tipe === 'free_ongkir') $('#vMsg').textContent = ''; }
-  else T.textContent = 'Ongkir tidak tersedia. ' + (r?.debug_message || r?.error || '');
-  renderSum();
+  const [x, y, z] = await Promise.all(ps); if (tok !== co.tok) return;
+  const areas = (x?.areas?.length ? x.areas : y?.areas?.length ? y.areas : z?.areas) || [];
+  if (!areas.length) return tulisOngkir('Ongkir ke alamat ini belum bisa dimuat.', true);
+  const has = (a, s) => (a.label || '').toUpperCase().includes(s.toUpperCase());
+  const m = areas.find(a => has(a, f.kel) && has(a, f.kec)) || areas.find(a => has(a, f.kel)) || areas[0];
+  tulisOngkir('Menghitung ongkir...');
+  const r = await gas(`endpoint=rates&dest=${m.id}&weight=${b}`); if (tok !== co.tok) return;
+  const h = Number(r?.pricing?.[0]?.price) || 0;
+  h ? jadi(m.id, h) : tulisOngkir('Ongkir ke alamat ini belum bisa dimuat.', true);
+}
+// tanda merah di bawah kolom yang salah
+function salah(k, pesan) { const g = $(`.ig[data-k="${k}"]`); if (!g) return; g.classList.toggle('salah', !!pesan); let p = $('.hint', g); if (!pesan) return p && p.remove(); if (!p) { p = document.createElement('p'); p.className = 'hint'; g.append(p); } p.textContent = pesan; }
+const WAJIB = { nama: 'Isi nama penerima.', wa: 'Isi nomor WhatsApp.', prov: 'Pilih provinsi.', kota: 'Pilih kota atau kabupaten.', kec: 'Pilih kecamatan.', kel: 'Pilih kelurahan.', alamat: 'Isi alamat lengkap.' };
+const waValid = t => { const d = String(t || '').replace(/[\s().-]/g, '').replace(/^\+(?=62)/, '').replace(/^8/, '08'); return /^(08|628)\d+$/.test(d) && d.length >= 10 && d.length <= 14 ? d : ''; };
+function cekAlamat() {
+  const f = co.f, ke = k => $(`.ig[data-k="${k}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const kosong = Object.keys(WAJIB).filter(k => { const x = !String(f[k] || '').trim(); salah(k, x ? WAJIB[k] : ''); return x; });
+  if (kosong.length) { ke(kosong[0]); ui.toast(`ADA ${kosong.length} KOLOM YANG BELUM DIISI`); return false; }
+  const wa = waValid(f.wa); if (!wa) { salah('wa', 'Tulis nomor WhatsApp yang aktif, contoh 081234567890.'); ke('wa'); ui.toast('CEK LAGI NOMOR WHATSAPP!'); return false; }
+  f.wa = wa; $('#i_wa').value = wa;
+  if (!co.areaId || !co.ongkir) { $('#ongkirTxt').scrollIntoView({ block: 'center' }); ui.toast($('#ongkirTxt.gagal') ? 'ONGKIR GAGAL DIMUAT, TAP COBA LAGI!' : 'TUNGGU ONGKIR MUNCUL DULU!'); return false; }
+  return true;
+}
+const jmlKaos = () => isiPesan().reduce((n, l) => n + (l.p?.acc ? 0 : l.qty), 0);
+function openVoucher() {
+  mdl(`<h3>Kode Voucher</h3><p>Masukkan kode voucher atau promo yang kamu miliki untuk mendapatkan diskon.</p><div class="vr"><input id="vIn" placeholder="Ketik kode di sini..." autocomplete="off"><button class="hitam" data-act="voucher">PAKAI</button></div><div class="vm" id="vMsg"></div><div class="mdl-b"><button data-act="mtutup">KEMBALI</button></div>`);
 }
 async function applyVoucher() {
-  const k = $('#vIn').value.trim().toUpperCase(), M = $('#vMsg'); M.style.color = ''; if (!k) { M.textContent = 'Masukkan kode voucher.'; return; }
-  M.textContent = 'Mengecek…';
-  try { const v = await S.fb.getVoucherByKode(k);
-    if (!v) { M.textContent = 'Kode voucher tidak ditemukan.'; return; }
-    if (Number(v.kuota) <= 0) { M.textContent = 'Kuota voucher habis.'; return; }
-    co.voucher = v; M.style.color = 'var(--ac)'; M.textContent = 'Voucher dipakai.'; renderSum();
-  } catch { M.textContent = 'Gagal mengecek voucher.'; }
+  const k = $('#vIn').value.trim().toUpperCase(), M = $('#vMsg'), msg = (t, ok) => { if (M.isConnected) { M.textContent = t; M.className = 'vm' + (ok ? ' ok' : ''); } };
+  if (!k) return msg('Masukkan kode promo terlebih dahulu!');
+  msg('Mengecek voucher...', true);
+  try { const v = await S.fb.getVoucherByKode(k, jmlKaos()); if (!M.isConnected) return;
+    if (!v) return msg('Kode voucher tidak ditemukan / salah!');
+    if (Number(v.kuota) <= 0) return msg('Yahh.. Kuota voucher ini sudah habis :(');
+    if (jmlKaos() < (Number(v.minQty) || 0)) return msg(`Voucher ini berlaku untuk minimal ${v.minQty} pcs.`);
+    co.voucher = v; ringkas(true); ui.toast('Voucher Berhasil Dipakai!');
+  } catch (e) { msg(e?.pesan || 'Terjadi masalah saat mengecek voucher.'); }
 }
-function validate() {
-  const f = co.f; const wa = String(f.wa || '').replace(/[\s-]/g, '');
-  if ((f.nama || '').trim().length < 3) return 'Nama lengkap minimal 3 huruf.';
-  if (!/^(\+?62|0)8\d{7,12}$/.test(wa)) return 'Nomor WhatsApp tidak valid (contoh 081234567890).';
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email || '')) return 'Email tidak valid.';
-  if ((f.alamat || '').trim().length < 8) return 'Alamat lengkap terlalu pendek.';
-  if (!f.prov || !f.kota || !f.kec || !f.kel) return 'Lengkapi provinsi, kota, kecamatan, dan kelurahan.';
-  if (!/^\d{5}$/.test(f.zip || '')) return 'Kode pos harus 5 digit.';
-  if (!co.areaId || !co.ongkir) return 'Tunggu ongkir muncul dulu.';
-  if (lines().some(l => l.err)) return 'Ada item di tas yang tidak tersedia.';
+function validate() {                                              // pemeriksaan terakhir sebelum pesanan disimpan
+  const f = co.f;
+  if (Object.keys(WAJIB).some(k => !String(f[k] || '').trim()) || !waValid(f.wa)) return 'Data pengiriman belum lengkap. Tekan Ubah untuk melengkapi.';
+  if (!co.areaId || !co.ongkir || co.berat !== berat()) return 'Ongkir belum dihitung. Tekan Ubah lalu tunggu ongkir muncul.';
+  const L = isiPesan(); if (!L.length) return 'Tidak ada barang untuk dipesan.';
+  if (L.some(l => l.err)) return co.item ? 'Barang ini baru saja habis. Pilih varian lain.' : 'Ada barang di keranjang yang tidak tersedia.';
   return '';
 }
 
 /* ---------- Pembayaran (Midtrans Snap, sama dengan toko utama) ---------- */
-// Alur: form kirim -> pilih LUNAS / DP -> order disimpan (status pending) -> popup Midtrans (QRIS, e-wallet, VA bank, dll).
+// Alur: alamat -> ringkasan (voucher, LUNAS / DP) -> konfirmasi -> order disimpan (status pending) -> popup Midtrans (QRIS, e-wallet, VA bank, dll).
 // Status LUNAS / DP diubah OLEH SERVER (webhook Midtrans); game hanya membuat order 'pending', tidak pernah menulis status bayar.
-let payS = null;                                    // pengaturan minimal DP (settings/payment), dibaca ulang setiap halaman bayar dibuka
+let payS = null;                                    // pengaturan minimal DP (settings/payment), dibaca ulang setiap ringkasan dibuka
 const pay = { mode: 'lunas', dp: 0 };
 const resetPay = () => { pay.mode = 'lunas'; pay.dp = 0; };
 const dpOwn = i => !!(i && (i.dpMode === 'percent' || i.dpMode === 'nominal') && Number(i.dpValue) > 0);
-const dpBoleh = () => !lines().some(l => l.p && l.p.dpAllowed === 'no');             // satu item "tanpa DP" => seluruh tas wajib lunas
+const dpBoleh = () => !isiPesan().some(l => l.p && l.p.dpAllowed === 'no');             // satu item "tanpa DP" => seluruh tas wajib lunas
 // Minimal DP: rumus sama dengan minDPType() di script.js toko utama dan hitungMinDPItems() di payment-worker/worker.js (ubah bersamaan).
-function minDP(total) {
-  const hm = S.fb.hitungMinDP, arr = lines().flatMap(l => Array.from({ length: l.qty }, () => ({ harga: l.unit, dpMode: l.p.dpMode, dpValue: l.p.dpValue })));
+function minDP(total, L = isiPesan()) {
+  const hm = S.fb.hitungMinDP, arr = L.flatMap(l => Array.from({ length: l.qty }, () => ({ harga: l.unit, dpMode: l.p.dpMode, dpValue: l.p.dpValue })));
   const own = arr.filter(dpOwn), def = arr.filter(i => !dpOwn(i));
   if (!own.length) return hm(total, payS);
   let min = own.reduce((a, i) => a + hm(i.harga, { dpMode: i.dpMode, dpValue: i.dpValue }), 0);
@@ -328,56 +422,69 @@ function validasiPay() {
   }
   return '';
 }
+const muatBayar = async (baru) => { if (payS && !baru) return; try { if (S.fb.getPaymentSettings && S.fb.hitungMinDP) payS = await S.fb.getPaymentSettings(); } catch (e) { console.warn('pengaturan bayar', e); } };
 let payTok = 0;
-async function openPay() {
-  const tok = ++payTok;
-  T('bayar_buka', 'F');
-  show('KASIR — BAYAR', '<div class="msg">Memuat pengaturan pembayaran…</div>', () => openCheckout()); view = 'pay';
-  payS = null;
-  try { if (S.fb.getPaymentSettings && S.fb.hitungMinDP) payS = await S.fb.getPaymentSettings(); } catch (e) { console.warn('pengaturan bayar', e); }
-  if (tok === payTok && view === 'pay') renderPay();
+/* Langkah 3: ringkasan "Cek pesananmu". Voucher, alamat, dan pilihan LUNAS / DP di satu halaman, sama dengan web. */
+async function ringkas(tetap) {
+  const y = tetap ? P.body.scrollTop : 0, f = co.f, L = isiPesan(), c = calc(), v = co.voucher, satu = co.item && L[0];
+  const brs = (a, b, k = '') => `<div class="br ${k}"><span>${a}</span><b>${b}</b></div>`;
+  show('Cek pesananmu', `<div class="hal"><h2>Cek pesananmu</h2><div class="kb">
+    ${satu ? `<div class="s1"><img src="${esc(satu.p.thumb)}" alt=""><div><h3>${esc(satu.p.name)}</h3><span>${esc(varian(satu))}</span></div></div>${brs('Harga', rp(satu.unit))}`
+    : satuan(L).map(l => `<div class="sn"><div><b>${esc(l.p?.name)}</b><span>${esc(varian(l))}</span></div><b>${rp(l.unit)}</b></div>`).join('')}
+    ${brs('Ongkos Kirim (J&amp;T)', rp(c.ongkir))}${v ? brs('Diskon Voucher', '- ' + rp(c.d), 'merah') : ''}
+    <div class="tt"><span>TOTAL</span><b>${rp(c.total)}</b></div>
+    <div class="vb">${v ? `<div class="va"><div><b>${esc(v.kode)}</b><small>${esc(voucherDesc())}</small></div><button data-act="vlepas" aria-label="Lepas voucher">✕</button></div>` : '<button data-act="vbuka">Gunakan voucher promo</button>'}</div>
+    <div class="cp"><span>Dikirim ke</span><button class="lk" data-act="ubah">Ubah</button></div>
+    <p class="ka"><strong>${esc(f.nama)}</strong><br>${esc(f.wa)}<br>${esc(alamatTeks())}</p></div>
+    <div class="kb" id="payBox"><div class="cp"><span>Pembayaran</span></div><p class="cat-web">Memuat pilihan pembayaran...</p></div>
+    <p class="legal">Setelah menekan tombol di bawah, kamu akan diarahkan<br>ke halaman pembayaran aman Midtrans.</p><div class="err-t" id="pErr"></div>
+    <button class="hitam penuh" id="bSubmit" data-act="konfirm" disabled>LANJUT BAYAR</button></div>`, () => alamat(), { web: 't-ringkas', step: 3 });
+  view = 'pay'; P.body.scrollTop = y;
+  const tok = ++payTok; if (!tetap) { T('bayar_buka', 'F'); payS = null; }
+  await muatBayar(!tetap); if (tok === payTok && view === 'pay') { renderPay(); $('#bSubmit').disabled = co.busy; P.body.scrollTop = y; }
 }
 function renderPay() {
-  const total = calc().total, bisaDP = dpBisa(total), min = bisaDP ? minDP(total) : 0;
+  const total = calc().total, bisaDP = dpBisa(total), min = bisaDP ? minDP(total) : 0, box = $('#payBox'); if (!box) return;
   if (!bisaDP) resetPay();
-  const opts = bisaDP ? `<div class="pay-opts">
+  const cat = '<p class="pay-note">Metode pembayaran (QRIS, e-wallet, virtual account bank, dll) dipilih di langkah berikutnya.</p>';
+  box.innerHTML = !bisaDP ? `<div class="cp"><span>Pembayaran</span></div><div class="br"><span>Bayar penuh (lunas)</span><b>${rp(total)}</b></div>${cat}`
+    : `<div class="cp"><span>Pilihan pembayaran</span></div><div class="pay-opts">
       <button class="pay-opt ${pay.mode === 'lunas' ? 'on' : ''}" data-act="pmode" data-v="lunas"><b>LUNAS</b><small>${rp(total)}</small></button>
       <button class="pay-opt ${pay.mode === 'dp' ? 'on' : ''}" data-act="pmode" data-v="dp"><b>DP</b><small>Min. ${rp(min)}</small></button></div>
-    ${pay.mode === 'dp' ? `<label class="f" for="payDp">NOMINAL DP</label><input id="payDp" type="text" inputmode="numeric" autocomplete="off" placeholder="Tulis nominal DP, mis. ${min.toLocaleString('id-ID')}" value="${pay.dp ? pay.dp.toLocaleString('id-ID') : ''}"><div class="pay-hint" id="payHint"></div>` : ''}`
-    : `<div class="row pay-single"><span>Bayar penuh (lunas)</span><b>${rp(total)}</b></div>`;
-  show('KASIR — BAYAR', `<div class="payfill"><div class="row tot" style="border:0;margin:0"><span>TOTAL PESANAN</span><span>${rp(total)}</span></div>
-    <div class="lbl">${bisaDP ? 'PILIHAN PEMBAYARAN' : 'PEMBAYARAN'}</div>${opts}
-    <div class="note">Pembayaran lewat <b>Midtrans</b>: QRIS, e-wallet, virtual account bank, dan metode lain. Metode dipilih di langkah berikutnya, status pesanan berubah otomatis setelah bayar. Tidak perlu upload bukti.</div>
-    <div class="note">Setelah menekan tombol di bawah, pesananmu disimpan lalu kamu masuk ke halaman pembayaran aman Midtrans. Tidak dibayar sampai batas waktu = pesanan dibatalkan otomatis.</div>
-    <div class="err-t" id="pErr"></div>
-    <div class="foot"><button class="accent" id="bSubmit" data-act="submit">LANJUT BAYAR</button></div></div>`, () => openCheckout());
-  view = 'pay'; if (pay.mode === 'dp') updateDpHint();
+    ${pay.mode === 'dp' ? `<div class="ig" data-k="dp"><label for="payDp">Nominal DP</label><input id="payDp" type="text" inputmode="numeric" autocomplete="off" placeholder="Tulis nominal DP, mis. ${min.toLocaleString('id-ID')}" value="${pay.dp ? pay.dp.toLocaleString('id-ID') : ''}"><div class="pay-hint" id="payHint"></div></div>` : ''}${cat}`;
+  if (pay.mode === 'dp') updateDpHint();
 }
+function konfirmasi() {
+  if (co.busy) return;
+  const e = validate() || validasiPay(); $('#pErr').textContent = e; if (e) return ui.toast(e);
+  mdl(`<h3>Konfirmasi Pesanan</h3><p>Apakah data diri, rincian pesanan, dan pilihan pembayaran sudah benar? Setelah ini kamu akan masuk ke halaman pembayaran.</p><div class="mdl-b"><button data-act="mtutup">BATAL</button><button class="hitam" data-act="submit">YA, LANJUT</button></div>`, 'tengah');
+}
+const alamatTeks = () => { const f = co.f; return `${f.alamat.trim()}, ${f.kel}, Kec. ${f.kec}, ${f.kota}, ${f.prov} ${f.zip || ''}`.trim(); };
 function updateDpHint() {
   const el = $('#payHint'); if (!el) return;
   const total = calc().total, min = minDP(total); let t, err = false;
-  if (!pay.dp) t = `DP minimal ${rp(min)}. Sisanya dilunasi nanti lewat aplikasi Pelunasan (HP) atau menu Pelunasan di toko utama.`;
+  if (!pay.dp) t = `DP minimal ${rp(min)}. Sisanya dilunasi nanti di menu Cek Pesanan.`;
   else if (pay.dp < min) { t = `Kurang dari DP minimal ${rp(min)}.`; err = true; }
   else if (pay.dp >= total) { t = 'DP harus kurang dari total. Mau bayar penuh? Pilih LUNAS.'; err = true; }
-  else t = `Bayar sekarang ${rp(pay.dp)} · sisa ${rp(total - pay.dp)} dilunasi belakangan.`;
+  else t = `Bayar sekarang ${rp(pay.dp)} · sisa ${rp(total - pay.dp)} dilunasi di menu Cek Pesanan.`;
   el.textContent = t; el.className = 'pay-hint' + (err ? ' err' : '');
 }
-function onDpInput(el) { const n = Number(String(el.value).replace(/\D/g, '')) || 0; pay.dp = n; el.value = n ? n.toLocaleString('id-ID') : ''; updateDpHint(); }
+function onDpInput(el) { const n = Number(String(el.value).replace(/\D/g, '')) || 0; pay.dp = n; el.value = n ? n.toLocaleString('id-ID') : ''; $('#pErr').textContent = ''; updateDpHint(); }
 
 async function submit() {
-  if (co.busy) return;                                    // cegah klik ganda -> order ganda
+  if (co.busy) return; tutupMdl();                        // cegah klik ganda -> order ganda
   const pe = $('#pErr'), err = validate() || validasiPay(); if (err) { pe.textContent = err; return; }
   co.busy = true; const btn = $('#bSubmit'); btn.disabled = true; btn.textContent = 'MENYIMPAN…'; pe.textContent = '';
   tampilLoadingBayar('Menyimpan pesanan…');
   const lepas = msg => { sembunyiLoadingBayar(); co.busy = false; btn.disabled = false; btn.textContent = 'LANJUT BAYAR'; pe.textContent = msg; };
   let rec;
   try {
-    const f = co.f, L = lines(), c = calc(), by = infoBayar(c.total);
+    const f = co.f, L = isiPesan(), c = calc(), by = infoBayar(c.total);
     const flat = L.flatMap(l => Array.from({ length: l.qty }, () => ({ nama: l.p.name, warna: l.color, size: l.size, harga: l.unit, tambahan: addonText(l.p, l.addons), ...(l.p.acc ? { jenis: 'aksesoris' } : {}) })));   // format sama: 1 entri per pcs
     const pre = L.filter(l => l.p.badge === 'pre');
     const orderData = {
-      nama: f.nama.trim(), wa: f.wa.trim(), email: f.email.trim(), customerUid: S.user?.uid || null,
-      alamat: `${f.alamat.trim()}, ${f.kel}, Kec. ${f.kec}, ${f.kota}, ${f.prov} ${f.zip}`,
+      nama: f.nama.trim(), wa: f.wa.trim(), email: (f.email || '').trim(), customerUid: S.user?.uid || null,
+      alamat: alamatTeks(),
       produk: flat, produkText: flat.map(i => i.jenis === 'aksesoris' ? i.nama : `${i.nama} (${i.warna}|${i.size}${i.tambahan ? ' + ' + i.tambahan : ''})`).join(', '),
       hargaKaos: c.sub, ongkir: c.ongkir, voucherKode: co.voucher?.kode || '', voucherDeskripsi: voucherDesc(), totalAkhir: c.total,
       tipeBayar: 'Midtrans', dp: '', buktiURL: '', payMode: by.mode, payAmount: by.nominal,      // sama dengan order dari toko utama; nominal & harga dicek ulang oleh API pembayaran
@@ -391,8 +498,8 @@ async function submit() {
     if (dilacak.length && S.fb.kurangiStok) {
       try { orderData.stokItems = await S.fb.kurangiStok(dilacak.flatMap(l => Array.from({ length: l.qty }, () => ({ pid: l.p.id, warna: l.color, size: l.size })))); }
       catch (e) {
-        if (e && e.code === 'STOK_HABIS') { const h = e.habis[0], nm = h.warna === AKS && h.size === AKS ? 'Aksesoris di tas' : `${h.warna} ${h.size}`;
-          return lepas(h.sisa > 0 ? `Stok ${nm} tinggal ${h.sisa}. Ubah jumlah di tas dulu.` : `${nm} baru saja habis. Hapus dari tas dulu.`); }
+        if (e && e.code === 'STOK_HABIS') { const h = e.habis[0], nm = h.warna === AKS && h.size === AKS ? 'Aksesoris ini' : `${h.warna} ${h.size}`;
+          return lepas(h.sisa > 0 ? `Stok ${nm} tinggal ${h.sisa}. Kurangi isi keranjang dulu.` : `${nm} baru saja habis. ${co.item ? 'Pilih varian lain.' : 'Hapus dari keranjang dulu.'}`); }
         throw e;
       }
     }
@@ -402,7 +509,7 @@ async function submit() {
     fetch(GAS_ORDER_BACKUP, { method: 'POST', mode: 'no-cors', cache: 'no-cache', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(orderData) }).catch(() => {});
     rec = { kode: orderData.kodePelunasan, via: 'midtrans', mode: by.mode, payAmount: by.nominal, status: 'pending', total: c.total, sub: c.sub, ongkir: c.ongkir, d: c.d, items: flat, nama: orderData.nama, at: new Date().toISOString() };
   } catch (e) { console.error(e); return lepas('Gagal menyimpan pesanan. Periksa koneksi lalu coba lagi (pesananmu belum terkirim).'); }
-  T('pesan'); putRec(rec); S.cart = []; saveCart(); co = coBaru(); resetPay();
+  T('pesan'); putRec(rec); if (!co.item) { S.cart = []; saveCart(); } co = coBaru(); resetPay();
   ui.beep('ding'); openReceipt(rec, { auto: true });      // struk jadi "papan status" di belakang popup Midtrans
   bayar(rec, 'F');
 }
@@ -472,7 +579,7 @@ async function cekStatus() {
 export function openReceipt(r = readRec(), opt = {}) {
   if (!r) { ui.toast('Belum ada struk.'); return; }
   curRec = r;
-  show('STRUK PESANAN', `<div class="receipt"><h3>FVCKTHERULES</h3><div style="text-align:center;font-size:11px">BORN TO DISOBEY</div><div class="id" id="rid">${esc(r.kode)}</div>
+  show('Struk pesanan', `<div class="hal"><h2>Pesananmu</h2><div class="receipt"><h3>FVCKTHERULES</h3><div style="text-align:center;font-size:11px">BORN TO DISOBEY</div><div class="id" id="rid">${esc(r.kode)}</div>
     <div style="text-align:center;font-size:11px">ID PESANAN — simpan untuk Pantau Pesanan</div><hr>
     ${r.items.map(i => `<div class="row"><span>${esc(i.nama)}${i.jenis === 'aksesoris' ? '' : ` (${esc(i.warna)}|${esc(i.size)}${i.tambahan ? esc(' + ' + i.tambahan) : ''})`}</span><span>${esc(String(i.harga).startsWith('Rp') ? i.harga : rp(digits(i.harga)))}</span></div>`).join('')}<hr>
     <div class="row"><span>Subtotal</span><span>${rp(r.sub)}</span></div><div class="row"><span>Ongkir</span><span>${rp(r.ongkir)}</span></div>${r.d ? `<div class="row"><span>Voucher</span><span>− ${rp(r.d)}</span></div>` : ''}
@@ -481,43 +588,43 @@ export function openReceipt(r = readRec(), opt = {}) {
     <div class="pm" id="rMsg" hidden></div>
     <div class="note" id="rNote" style="margin-top:14px"></div>
     <div class="rbtns"><button data-act="copy" data-v="${esc(r.kode)}">SALIN ID PESANAN</button><button id="rChk" data-act="cek" hidden>CEK STATUS</button><a class="btn full" href="${MAIN_ORIGIN}/">BUKA TOKO UTAMA (CEK PESANAN)</a></div>
-    <div class="foot"><button class="accent" id="rPay" data-act="rpay" hidden>LANJUT BAYAR</button><button data-act="close">KEMBALI KE TOKO</button></div>`);
+    <div class="foot"><button class="accent" id="rPay" data-act="rpay" hidden>LANJUT BAYAR</button><button data-act="close">KEMBALI KE TOKO</button></div></div>`, null, { web: 't-ringkas' });
   view = 'receipt'; paintReceipt(r);
   if (!opt.auto) refreshRec(r);                           // buka ulang struk lama: ambil status terbaru
 }
 export const hasReceipt = () => { try { return !!localStorage.getItem(LAST_KEY); } catch { return false; } };
 
 /* ---------- Event delegation ---------- */
-P.body.addEventListener('click', async e => {
+P.sheet.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act, v = t.dataset.v, i = Number(t.dataset.i);
+  if (t.disabled) return;
   if (a === 'cat') openCatalog(v);
   else if (a === 'prod') openProduct(v);
-  else if (a === 'color') { sel.color = v; T('warna', v); openProduct(sel.pid, P.backFn); }
-  else if (a === 'addon') { const ad = byId(sel.pid)?.addons[Number(v)]; if (ad) { const k = sel.addons.indexOf(ad.nama); if (k >= 0) sel.addons.splice(k, 1); else sel.addons.push(ad.nama); openProduct(sel.pid, P.backFn); } }
+  else if (a === 'color') { sel.color = v; T('warna', v); openProduct(sel.pid, prodBack); }
+  else if (a === 'addon') { const ad = byId(sel.pid)?.addons[Number(v)]; if (ad) { const k = sel.addons.indexOf(ad.nama); if (k >= 0) sel.addons.splice(k, 1); else sel.addons.push(ad.nama); openProduct(sel.pid, prodBack); } }
   else if (a === 'guide') openSizeGuide();
-  else if (a === 'size') { sel.size = v; T('ukuran', v); openProduct(sel.pid, P.backFn); }
-  else if (a === 'qty') { sel.qty = Math.max(1, Math.min(20, sel.qty + Number(v))); $('#qv').textContent = sel.qty; }
-  else if (a === 'add') { if (!sel.color) return ($('#perr').textContent = 'Pilih warna dulu.'); if (!sel.size) return ($('#perr').textContent = 'Pilih ukuran dulu.');
-    const r = addToCart(sel.pid, sel.color, sel.size, sel.qty, sel.addons);
-    if (r === true) { T('tas', byId(sel.pid)?.name); ui.beep('add'); ui.toast(`✓ Masuk tas: ${byId(sel.pid).name}${varTxt(sel.color, sel.size)} ×${sel.qty}`); sel.qty = 1; sel.addons = []; openProduct(sel.pid, P.backFn); }
-    else $('#perr').textContent = r === 'stok' ? `Stok tidak cukup (tersedia ${stokQty(byId(sel.pid), sel.color, sel.size)}, termasuk yang sudah di tas).` : 'Varian tidak tersedia.'; }
+  else if (a === 'size') { sel.size = v; T('ukuran', v); openProduct(sel.pid, prodBack); }
+  else if (a === 'add') masukTas();
+  else if (a === 'beli') beliSekarang();
+  else if (a === 'mtutup') tutupMdl();
   else if (a === 'cart') openCart();
-  else if (a === 'cq') { const it = S.cart[i]; if (it) { it.qty = Math.max(1, Math.min(20, it.qty + Number(v))); saveCart(); openCart(); } }
-  else if (a === 'cdel') { S.cart.splice(i, 1); saveCart(); openCart(); }
-  else if (a === 'checkout') { co.voucher = null; resetPay(); openCheckout(); }
+  else if (a === 'cdel') { const it = S.cart[i]; if (it) { if (it.qty > 1) it.qty--; else S.cart.splice(i, 1); saveCart(); openCart(); } }
+  else if (a === 'checkout') openCheckout();
+  else if (a === 'ulangOngkir') hitungOngkir();
+  else if (a === 'toRingkas') { if (cekAlamat()) ringkas(); }
+  else if (a === 'ubah') alamat();
+  else if (a === 'vbuka') openVoucher();
   else if (a === 'voucher') applyVoucher();
-  else if (a === 'toPay') { const err = validate(); $('#fErr').textContent = err; if (!err) openPay(); }
+  else if (a === 'vlepas') { co.voucher = null; ringkas(true); }
+  else if (a === 'konfirm') konfirmasi();
   else if (a === 'pmode') { pay.mode = v === 'dp' ? 'dp' : 'lunas'; renderPay(); }
   else if (a === 'submit') submit();
   else if (a === 'rpay') bayar(curRec, 'F');
   else if (a === 'cek') cekStatus();
   else if (a === 'copy') { try { await navigator.clipboard.writeText(v); ui.toast('Tersalin: ' + v); } catch { ui.toast('Tahan & salin manual: ' + v); } }
   else if (a === 'close') closePanel();
-  else if (a === 'logout') { const old = S.user?.email; if (await logout()) { if (old && co.f.email === old) co.f.email = ''; ui.toast('Kamu sudah logout'); openCheckout(); } else ui.toast('Logout gagal, coba lagi'); }
-  else if (a === 'loginToggle') $('#loginForm').hidden = !$('#loginForm').hidden;
-  else if (a === 'login') { const m = $('#lgErr'); m.textContent = 'Masuk…'; try { await S.fb.customerSignIn($('#lgE').value.trim(), $('#lgP').value); S.user = S.fb.auth.currentUser; co.f.email = S.user?.email || co.f.email; openCheckout(); } catch (er) { m.textContent = 'Login gagal. Cek email/password.'; } }
 });
-P.body.addEventListener('input', e => { const k = e.target.dataset.f; if (k) { co.f[k] = e.target.value; if (k === 'zip') co.f.zip = e.target.value.replace(/\D/g, ''); } else if (e.target.id === 'payDp') onDpInput(e.target); });
+P.sheet.addEventListener('input', e => { const k = e.target.dataset.f; if (k) { co.f[k] = e.target.value; if (e.target.value.trim()) salah(k, ''); } else if (e.target.id === 'payDp') onDpInput(e.target); });
 export const openProductFrom = openProduct;
 // logout akun toko (sama dengan web utama: keluar dari akun toko + akun jurnal)
 export async function logout() {

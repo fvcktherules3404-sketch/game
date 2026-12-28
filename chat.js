@@ -8,7 +8,7 @@ const CSS = `.ch{margin-top:10px;border-top:1.5px solid rgba(14,17,22,.16);paddi
 .ch-list{height:min(210px,32vh);overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:6px;padding:2px 2px 4px;overscroll-behavior:contain}
 .ch-m{font-size:13px;line-height:1.35;word-wrap:break-word;overflow-wrap:anywhere}.ch-m b{font-weight:700}.ch-m small{font-size:10px;color:#7a766f;margin-left:4px}
 .ch-m .ch-s{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1.5px solid #111;border-radius:999px;padding:0 6px;margin-right:5px;vertical-align:1px;background:#fff}
-.ch-m .ch-s.city{background:#c3effd}.ch-m .ch-s.game{background:#ffca1f}.ch-m.me b{text-decoration:underline;text-underline-offset:3px}
+.ch-m .ch-s.city{background:#c3effd}.ch-m .ch-s.game{background:#ffd21f}.ch-m.me b{text-decoration:underline;text-underline-offset:3px}
 .ch-empty{font-size:12px;color:#7a766f;text-align:center;margin:auto}
 .ch-form{display:flex;gap:6px;margin-top:6px;align-items:center}
 .ch-form input{flex:1;min-width:0;height:40px;border:1.5px solid #111;border-radius:999px;padding:0 14px;font:500 14px Inter,system-ui,sans-serif;background:#fff;color:#111;outline:none}
