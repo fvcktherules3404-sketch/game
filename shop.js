@@ -91,6 +91,7 @@ export async function initShop(onUpdate) {
       notify(onUpdate);
       if (view === 'product' && !P.el.hidden && sel.pid) openProduct(sel.pid, prodBack);
     });
+    if (S.fb.listenTabelUkuran) S.fb.listenTabelUkuran(baris => { UKURAN = baris.map(b => [b.u, b.l, b.p]); });
     S.fb.onAuthStateChanged(S.fb.auth, u => { S.user = u; });
   } catch (e) { console.error('Gagal memuat firebase.js utama', e); S.status = 'error'; notify(onUpdate); }
 }
@@ -234,10 +235,11 @@ function beliSekarang() {                                          // langsung k
   const p = byId(sel.pid); if (!orderable(p) || (stokTracked(p) && stokQty(p, sel.color, sel.size) <= 0)) return ui.toast('STOK VARIAN INI HABIS!');
   mulaiCheckout({ pid: sel.pid, color: sel.color, size: sel.size, qty: 1, addons: [...sel.addons] });
 }
-const UKURAN = [['S', 47, 65], ['M', 49, 69], ['L', 51, 71], ['XL', 54, 74], ['XXL', 56, 76], ['XXXL', 58, 78]];      // sama dengan tabel di web
+let UKURAN = [['S', 47, 65], ['M', 49, 69], ['L', 51, 71], ['XL', 54, 74], ['XXL', 56, 76], ['XXXL', 58, 78]];      // bawaan; diganti isi admin (settings/tabelUkuran) kalau terbaca, sama dengan web
+const cm = n => String(n).replace('.', ',');
 function openSizeGuide() {
   mdl(`<h3>Panduan Ukuran</h3><p>Ukur kaos yang biasa kamu pakai, lalu cari angka yang paling dekat.</p>
-    <table><tr><th>Ukuran</th><th>Lebar (cm)</th><th>Panjang (cm)</th></tr>${UKURAN.map(u => `<tr class="${u[0] === sel.size ? 'on' : ''}"><td><b>${u[0]}</b></td><td>${u[1]}</td><td>${u[2]}</td></tr>`).join('')}</table>
+    <table><tr><th>Ukuran</th><th>Lebar (cm)</th><th>Panjang (cm)</th></tr>${UKURAN.map(u => `<tr class="${u[0] === sel.size ? 'on' : ''}"><td><b>${esc(u[0])}</b></td><td>${cm(u[1])}</td><td>${cm(u[2])}</td></tr>`).join('')}</table>
     <div class="mdl-b"><button data-act="mtutup">TUTUP</button></div>`);
 }
 
