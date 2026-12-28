@@ -1,5 +1,5 @@
-import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261054';
-import { initPhone } from './phone.js?v=20261064';
+import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261229';
+import { initPhone } from './phone.js?v=20261229';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
@@ -50,7 +50,7 @@ const closeSay = () => { const d = $('#say'); if (d) d.remove(); };
 const keys = {}; let jx = 0, jy = 0;
 const trk = (k, d, o) => { try { window.ftrEvent && window.ftrEvent(k, d, o); } catch (e) { } };   // pelacak aktivitas (ftr-track.js), aman kalau belum termuat
 /* v20261270: PROFIL kiri atas (ganti ☰): masuk/daftar/Google, riwayat beli, status pembeli (studio grafiti), ganti kaos. URL firebase.js = sama dgn shop.js */
-const prof = createProfile({ fbUrl: MAIN_ORIGIN + '/firebase.js?v=20261045', toast: m => toast(m), trk: (k, d) => trk(k, d), onTryOn: () => { closePanel(); openTryOn(); } });
+const prof = createProfile({ fbUrl: MAIN_ORIGIN + '/firebase.js?v=20261228', toast: m => toast(m), trk: (k, d) => trk(k, d), onTryOn: () => { closePanel(); openTryOn(); } });
 wallAuth.get = () => prof.token();
 prof.onAuth(() => prof.paintBtn($('#bMenu')));
 let ext = null, tryOn = null, autoW = null, doorM = null;                         // zona outdoor + coba kaos (outdoor.js, tryon.js)
