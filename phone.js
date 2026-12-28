@@ -1,6 +1,6 @@
 // phone.js — "HP" di dalam game: Berita & Diskusi diambil dari Firebase JURNAL (fvck-journal) milik web utama.
 // Hanya BACA (read-only), memakai query yang sama persis dengan journal.js di web utama. Membalas/bereaksi tetap lewat web utama.
-import { S, rp } from './shop.js?v=20261051';
+import { S, rp } from './shop.js?v=20261052';
 import { mulaiBayar, isPaying, waitText } from './pay.js?v=20261051';
 
 const JOURNAL_URL = 'https://jurnal-fucktherules.my.id', MAIN_URL = 'https://fucktherules.my.id/';

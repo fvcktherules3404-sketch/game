@@ -298,3 +298,33 @@ body.xr-on #intro{display:none!important}
 #movePop .mp-gb{padding:9px 0;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit;font:700 14px system-ui,sans-serif;cursor:pointer}
 #movePop .mp-gb.on{background:#faf9f7;color:#111;border-color:#faf9f7}
 #movePop .mp-n{opacity:.6;font-size:11px;padding:0 4px}
+
+/* ---- lebih pas di HP: tombol, prompt, pesan, dan isi tas ---- */
+#toast{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));z-index:70;width:max-content;pointer-events:none}
+#panel:not([hidden]) ~ #toast{top:calc(10px + env(safe-area-inset-top,0px))}          /* panel terbuka: pesan tampil di atas lembaran, tidak tertutup */
+#prompt{bottom:166px;white-space:normal;width:max-content;max-width:min(88vw,420px);padding:12px 20px;border-radius:24px;font-size:14px;line-height:1.3;text-align:center}   /* nama produk panjang turun baris, harga tidak terpotong */
+#bAct{font-size:13px;text-transform:lowercase;letter-spacing:0}
+#intro .link{border:0!important;box-shadow:none!important;color:var(--ink)}
+body #grfB,body #grfP{z-index:9}                                                      /* tombol grafis di belakang intro, panel, HP & musik */
+body.gxon #grfB,body.gxon #grfP,body.incam #grfB,body.inpen #grfB,body.tryon #grfB{display:none}
+.chips.cats{gap:8px;margin-bottom:14px}.cats .chip{padding:9px 12px;font-size:13px}
+.chips.sizes .chip:not(.on):not(:disabled),.chip.addon:not(.on){background:#fff}          /* bisa dipilih = putih, habis = transparan & dicoret */
+.line{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:8px 12px}
+.line .m b{font-size:15px;display:block}.line .m small{font-size:12.5px;margin-top:2px}
+.line>.qty{grid-column:2/4;grid-row:2;justify-content:flex-start}
+.line>button{grid-column:3;grid-row:1;align-self:start;width:44px;min-width:44px;min-height:44px;padding:0;border-color:var(--line)}
+@media(max-width:480px){
+  .hud-top{gap:6px;padding:8px 10px}
+  .hud-top .hb{min-width:44px;min-height:44px;padding:6px 8px}
+  .hud-top #bCatalog,.hud-top #bKasir{padding:6px 14px;font-size:13px}
+  .hud-top #bPhone{font-size:18px}
+  .hud-top #bMove,.hud-top #bView{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));top:calc(62px + env(safe-area-inset-top,0px));width:44px;padding:0}
+  .hud-top #bView{top:calc(112px + env(safe-area-inset-top,0px));font-size:12px}
+  body #grfB{top:calc(162px + env(safe-area-inset-top,0px));width:44px;height:44px}
+  body #grfP{top:calc(162px + env(safe-area-inset-top,0px));left:calc(62px + env(safe-area-inset-left,0px))}
+  #movePop{left:calc(62px + env(safe-area-inset-left,0px));width:min(320px,calc(100vw - 72px))}
+  body.inpen #bMove,body.inpen #bView{display:none}                                 /* tempatnya dipakai tombol keluar pinalti */
+}
+@media(max-width:400px){.hud-top{gap:4px;padding:8px}.hud-top #bCatalog,.hud-top #bKasir{padding:6px 9px;font-size:12px;letter-spacing:0}}
+@media(max-width:350px){.hud-top .hb{min-width:38px;padding:6px 5px}.hud-top #bCatalog,.hud-top #bKasir{padding:6px 7px;font-size:11.5px}}
+@media(max-height:480px){#prompt,.dlg{bottom:36px}#prompt{max-width:calc(100vw - 330px)}}                    /* HP dimiringkan: tulisan tidak menutup karakter */

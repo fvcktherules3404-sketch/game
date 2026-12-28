@@ -1,5 +1,5 @@
-import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261051';
-import { initPhone } from './phone.js?v=20261061';
+import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261052';
+import { initPhone } from './phone.js?v=20261062';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
@@ -568,9 +568,9 @@ function syncAcc() {
 }
 S.listeners.add(syncAcc);
 const SPOTS = [
-  { id: 'table', x: 0, z: 0, lim: 2.0, t: 'PRESS E TO BROWSE · SEMUA PRODUK', go: () => openCatalog('all') },
-  { id: 'kasir', x: 5, z: 4.5, lim: 2.0, t: 'PRESS E TO CHECKOUT', go: cashier },
-  { id: 'board', x: 5.0, z: -4.9, lim: 1.8, t: 'PRESS E TO READ · PAPAN DROP', go: board },
+  { id: 'table', x: 0, z: 0, lim: 2.0, t: 'PRESS E · LIHAT SEMUA PRODUK', go: () => openCatalog('all') },
+  { id: 'kasir', x: 5, z: 4.5, lim: 2.0, t: 'PRESS E · KASIR', go: cashier },
+  { id: 'board', x: 5.0, z: -4.9, lim: 1.8, t: 'PRESS E · PAPAN DROP', go: board },
   { id: 'door', x: 0, z: 5.1, lim: 1.5, t: 'PRESS E · KELUAR KE KOTA', go: door },
   { id: 'aksesoris', x: -6.7, z: 1.85, lim: 1.5, t: 'PRESS E · MEJA AKSESORIS', go: () => openCatalog('acc') },
   { id: 'ball', x: 0, z: 0, lim: 1.3, t: 'PRESS E · TENDANG BOLA', go: () => (trk('bola', 'tendang di toko'), kick)() },
@@ -846,15 +846,16 @@ if (renderer) {
 }
 
 /* ---------- alur layar ---------- */
-const howHTML = `<div class="note"><b>DESKTOP</b><br>WASD = jalan · geser mouse (tahan klik) / ← → = putar kamera · E = ambil baju / interaksi · V = ganti sudut pandang (orang ketiga/orang pertama) · ESC = tutup panel.</div>
-<div class="note"><b>MOBILE</b><br>Joystick kiri bawah = jalan · geser layar = putar kamera · tombol E (atau tap tulisan "TAP …") = interaksi · tombol TPV/FPV di atas = ganti sudut pandang.</div>
-<div class="note"><b>MISI</b><br>1) Dekati hanger, tekan E, pilih warna & ukuran, ADD TO CART.<br>2) Jalan ke KASIR (atau tekan tombol KASIR ▸ di atas = lompat langsung).<br>3) Isi data kirim, pilih LUNAS atau DP, bayar lewat Midtrans (QRIS, e-wallet, VA bank), langsung dapat struk + ID pesanan.</div>
+const HP = document.body.classList.contains('is-touch');
+const howHTML = (HP ? `<div class="note"><b>CARA GERAK</b><br>Joystick kiri bawah = jalan · geser layar = putar kamera · tap tulisan "TAP …" yang muncul = ambil baju, buka pintu, dan lainnya · tombol TPV/FPV = ganti sudut pandang.</div>`
+  : `<div class="note"><b>CARA GERAK</b><br>WASD = jalan · geser mouse (tahan klik) / ← → = putar kamera · E = ambil baju / interaksi · V = ganti sudut pandang (orang ketiga/orang pertama) · ESC = tutup panel.</div>`) + `
+<div class="note"><b>BELANJA</b><br>1) Dekati hanger, ${HP ? 'tap tulisan yang muncul' : 'tekan E'}, pilih warna & ukuran, lalu ADD TO CART.<br>2) Jalan ke KASIR (atau tekan tombol KASIR ▸ di atas = lompat langsung).<br>3) Isi data kirim, pilih LUNAS atau DP, bayar lewat Midtrans (QRIS, e-wallet, VA bank), langsung dapat struk + ID pesanan.</div>
 <div class="note">Cuma mau belanja cepat? Tombol <b>KATALOG</b> membuka semua produk tanpa jalan-jalan. Harga & stok selalu dari toko utama.</div>
-<div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca). Dekati meja lalu tekan E. Aksesoris juga ada di KATALOG → chip AKSESORIS.</div>
+<div class="note">Aksesoris ada di <b>meja AKSESORIS</b> (dinding kiri, di samping kaca), atau di KATALOG, pilihan AKSESORIS.</div>
 <div class="note">Coba tendang bola di lantai. Cari papan drop di dinding belakang.</div>`;
 function play() {
   $('#intro').hidden = true; $('#hud').hidden = false; started = true; paused = false; if (isHP(moveMode)) setMove(moveMode); beep('door'); setMute(muted); music && music.start(); trk('main', 'masuk game'); setTimeout(() => { try { ext && ext.prewarm && ext.prewarm(); } catch (e) { } }, 2500);   // klik PLAY = gestur untuk izin sensor / sesi AR / suara
-  if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', document.body.classList.contains('is-touch') ? 'Joystick = jalan, geser layar = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
+  if (!localStorage.getItem('fvckgame.seen')) { localStorage.setItem('fvckgame.seen', '1'); say('SELAMAT DATANG', HP ? 'Joystick = jalan, geser layar = putar kamera. Dekati baju, lalu tap tulisan yang muncul. KASIR ▸ = langsung ke kasir.' : 'WASD = jalan, geser mouse = putar kamera, E = ambil baju dari hanger. KASIR ▸ = langsung ke kasir.'); }
 }
 phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const k in keys) keys[k] = false; jx = jy = 0; closeSay(); if (panelOpen()) closePanel(); }, onClose: () => { paused = !started; }, onWeb: a => { rPause = a; }, onCamera: () => {
   if (!renderer || !started) return; trk('foto', 'buka kamera');
@@ -863,11 +864,11 @@ phone = initPhone({ onOpen: () => { trk('hp', 'buka'); paused = true; for (const
     restore: () => { camInit = false; resize(); } });
   pcam.open(); } });
 $('#bPhone').onclick = () => { if (started && !panelOpen()) phone.toggle(); };
-$('#bPlay').onclick = play; $('#bHow').onclick = () => showRaw('HOW TO PLAY', howHTML);
+$('#bPlay').onclick = play; $('#bHow').onclick = () => showRaw('CARA MAIN', howHTML);
 $('#bQuick').onclick = () => openCatalog('all');
 function openProfile() { trk('menu', 'profil'); showRaw('PROFIL', `<div id="pfBox"></div><div class="foot">${hasReceipt() ? '<button id="mRec">STRUK TERAKHIR</button>' : ''}<button class="btn" id="mHow">CARA MAIN</button><button class="btn" id="mCity">KEMBALI KE KOTA</button><a class="btn" href="${MAIN_ORIGIN}/" target="_blank" rel="noopener">TOKO UTAMA ↗</a></div>`); const b = $('#pfBox'); if (b) prof.mount(b); }
 $('#bMenu').onclick = openProfile;
-document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); if (e.target.id === 'mHow') showRaw('HOW TO PLAY', howHTML, openProfile); });
+document.addEventListener('click', e => { if (e.target.id === 'mCity') exitToCity(); if (e.target.id === 'mHow') showRaw('CARA MAIN', howHTML, openProfile); });
 document.addEventListener('click', async e => { if (e.target.id === 'mRec') openReceipt(); });
 $('#bCatalog').onclick = () => openCatalog('all'); $('#bCart').onclick = openCart; $('#bKasir').onclick = () => { trk('kasir', cartCount() ? 'checkout' : 'jalan ke kasir'); cartCount() ? openCheckout() : cashier(); };
 // chat bersama Game Store + City (Worker Cloudflare fvck-chat); panel musik & chat = tombol #bMute

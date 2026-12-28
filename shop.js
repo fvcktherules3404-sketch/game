@@ -136,15 +136,17 @@ export function addToCart(pid, color, size, qty, addons = []) {
 
 /* ---------- Katalog & produk ---------- */
 const FILTERS = { all: ['SEMUA', () => true], pre: ['PRE ORDER', p => p.badge === 'pre'], ready: ['READY STOCK', p => p.badge === 'ready'], sold: ['ARSIP', p => p.badge === 'sold'], acc: ['AKSESORIS', p => !!p.acc] };
+// label kartu: status dari admin; kalau isinya kosong atau hanya spasi, pakai nama jenisnya (dulu muncul lencana kuning tanpa tulisan)
+const lencana = p => String(p.status || '').replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, ' ').trim() || ({ pre: 'PRE ORDER', ready: 'READY STOCK', sold: 'SOLD' })[p.badge];
 export function openCatalog(f = 'all') {
   if (!FILTERS[f]) f = 'all';
   T('katalog', FILTERS[f][0]);
   const list = S.products.concat(S.acc).filter(FILTERS[f][1]);
   const tabs = Object.entries(FILTERS).map(([k, v]) => `<button class="chip ${k === f ? 'on' : ''}" data-act="cat" data-v="${k}">${v[0]}</button>`).join('');
   const grid = list.map(p => `<button class="card ${p.badge === 'sold' ? 'sold' : ''}" data-act="prod" data-v="${esc(p.id)}">
-    <span class="badge">${esc(p.status || p.badge.toUpperCase())}</span><img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy">
+    <span class="badge">${esc(lencana(p))}</span><img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy">
     <div class="t">${esc(p.name)}</div><div class="p">${esc(rp(p.priceN))}</div></button>`).join('');
-  show('KATALOG', `<div class="chips" style="margin-bottom:12px">${tabs}</div>${stateMsg() || (list.length ? `<div class="grid">${grid}</div>` : `<div class="msg">${f === 'acc' ? 'Belum ada aksesoris.' : 'Tidak ada produk di rak ini.'}</div>`)}
+  show('KATALOG', `<div class="chips cats">${tabs}</div>${stateMsg() || (list.length ? `<div class="grid">${grid}</div>` : `<div class="msg">${f === 'acc' ? 'Belum ada aksesoris.' : 'Tidak ada produk di rak ini.'}</div>`)}
     <div class="foot"><button class="pri" data-act="cart">TAS BELANJA (${cartCount()})</button></div>`);
 }
 let sel = { pid: '', color: '', size: '', qty: 1, addons: [] };
@@ -217,7 +219,7 @@ export function openCheckout() {
   if (!lines().length) return openCart();
   T('checkout');
   const f = co.f; if (S.user && !f.email) f.email = S.user.email || '';
-  show('CHECKOUT — KASIR', `<div class="note">Data pengiriman sama seperti di toko utama. Setelah ini kamu bayar lewat <b>Midtrans</b> (QRIS, e-wallet, virtual account bank, dll). Status pesanan berubah otomatis, tanpa upload bukti.</div>
+  show('CHECKOUT', `<div class="note">Data pengiriman sama seperti di toko utama. Setelah ini kamu bayar lewat <b>Midtrans</b> (QRIS, e-wallet, virtual account bank, dll). Status pesanan berubah otomatis, tanpa upload bukti.</div>
     <div id="authBox">${S.user ? `<div class="note">Login sebagai ${esc(S.user.email)}. Pesanan masuk ke riwayat akunmu.</div><button data-act="logout" style="width:100%">LOGOUT</button>` : `<button data-act="loginToggle" style="width:100%">LOGIN (OPSIONAL)</button><div id="loginForm" hidden><input id="lgE" type="email" placeholder="Email akun toko" autocomplete="email"><input id="lgP" type="password" placeholder="Password" autocomplete="current-password"><button data-act="login" class="pri" style="width:100%">MASUK</button><div class="err-t" id="lgErr"></div></div>`}</div>
     <label class="f">NAMA LENGKAP</label><input data-f="nama" value="${esc(f.nama)}" autocomplete="name">
     <label class="f">NO. WHATSAPP</label><input data-f="wa" value="${esc(f.wa)}" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx">
