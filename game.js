@@ -6,8 +6,8 @@ import { bindPay } from './pay.js?v=20261051';
 import { createWall, wallAuth } from './wall.js?v=7';
 import { createProfile } from './profile.js?v=3';
 import { createTryOn } from './tryon.js?v=52';
-import { createExt, eyeTurn, eyeDist } from './outdoor.js?v=91';
-import * as TATA from './outdoor.js?v=91';
+import { createExt, eyeTurn, eyeDist } from './outdoor.js?v=92';
+import * as TATA from './outdoor.js?v=92';
 import { openPainter } from './painter.js?v=1';
 import { openSticker } from './sticker.js?v=5';
 import { createMP } from './mp.js?v=22';
@@ -373,16 +373,16 @@ function buildWorld() {
   T.card = ctex(128, 128, (c, w) => { c.fillStyle = '#a98a62'; c.fillRect(0, 0, w, w); for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(0,0,0,${rnd() * .07})`; c.fillRect(rnd() * w, rnd() * w, 3, 1); } c.fillStyle = 'rgba(220,200,160,.85)'; c.fillRect(0, 56, w, 14); });
   const lab = (w, h, f, bg = '#0a0a0a') => ctex(w, h, (c, ww, hh) => { c.fillStyle = bg; c.fillRect(0, 0, ww, hh); c.strokeStyle = bg === '#0a0a0a' ? '#f2f2f2' : '#0a0a0a'; c.lineWidth = 6; c.strokeRect(6, 6, ww - 12, hh - 12); c.fillStyle = bg === '#0a0a0a' ? '#f2f2f2' : '#0a0a0a'; c.textAlign = 'center'; f(c, ww, hh); });
   const glow = t => M({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .55, roughness: .6 });
-  let logoImg = null;
+  let logoImg = null, grafiti = null;
   const drawFV = (c, w, h) => { c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f2f2f2'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#f2f2f2'; c.textAlign = 'center'; c.font = '900 96px Impact, "Arial Black", sans-serif';
-    if (logoImg) { c.fillStyle = '#fffdf3'; c.beginPath(); c.arc(112, h / 2, 64, 0, 7); c.fill(); const lh = 112, lw = lh * logoImg.width / logoImg.height; c.drawImage(logoImg, 112 - lw / 2, h / 2 - lh / 2, lw, lh); c.fillStyle = '#f2f2f2'; c.fillText('GLORIAM', w / 2 + 70, h / 2 + 33); }
-    else c.fillText('GLORIAM', w / 2, h / 2 + 33); };
+    if (logoImg) { c.fillStyle = '#fffdf3'; c.beginPath(); c.arc(112, h / 2, 64, 0, 7); c.fill(); const lh = 112, lw = lh * logoImg.width / logoImg.height; c.drawImage(logoImg, 112 - lw / 2, h / 2 - lh / 2, lw, lh); c.fillStyle = '#f2f2f2'; }
+    if (grafiti) c.drawImage(grafiti, w / 2 - 167, 16, 472, 160); else c.fillText('GLORIAM', w / 2, h / 2 + 33); };
   const sFV = ctex(1024, 192, drawFV);
-  { const im = new Image(); im.onload = () => { logoImg = im; drawFV(sFV.image.getContext('2d'), 1024, 192); sFV.needsUpdate = true; }; im.src = 'assets/logo.png'; }
+  { const im = new Image(); im.onload = () => { logoImg = im; drawFV(sFV.image.getContext('2d'), 1024, 192); sFV.needsUpdate = true; }; im.src = 'assets/logo.png'; const gr = new Image(); gr.onload = () => { grafiti = gr; drawFV(sFV.image.getContext('2d'), 1024, 192); sFV.needsUpdate = true; }; gr.src = 'assets/mural.png'; }
   const sBorn = lab(512, 112, (c, w, h) => { c.font = '900 56px Impact, sans-serif'; c.fillText('MAKE STAND WITH PRIDE', w / 2, h / 2 + 20); });
   const sCult = lab(512, 112, (c, w, h) => { c.font = '900 52px Impact, sans-serif'; c.fillText('SOCCER CULTURE', w / 2, h / 2 + 19); });
   const sDrop = lab(256, 170, (c, w, h) => { c.font = '900 44px Impact, sans-serif'; c.fillText('NEW DROP', w / 2, 70); c.font = '18px monospace'; c.fillText('PRE ORDER · READY', w / 2, 104); c.fillText('SCAN · TAP · BELI', w / 2, 130); });
-  const pos1 = lab(256, 360, (c, w, h) => { c.font = '900 80px Impact, sans-serif'; c.fillText('FVCK', w / 2, 120); c.fillText('THE', w / 2, 200); c.fillText('RULES', w / 2, 280); }, '#f3efe6');
+  const pos1 = lab(256, 360, (c, w, h) => { c.font = '900 80px Impact, sans-serif'; c.fillText('STAND', w / 2, 120); c.fillText('WITH', w / 2, 200); c.fillText('PRIDE', w / 2, 280); }, '#f3efe6');
   const pos2 = lab(256, 360, (c, w, h) => { c.font = '900 120px Impact, sans-serif'; c.fillText('26', w / 2, 200); c.font = '20px monospace'; c.fillText('STREET · SOCCER · SOCIAL', w / 2, 300); }, '#e9e9e6');
   const sBall = ctex(128, 64, (c, w, h) => { c.fillStyle = '#f2f2f2'; c.fillRect(0, 0, w, h); c.fillStyle = '#111'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(10 + i * 22, 14 + (i % 2) * 30, 9, 0, 7); c.fill(); } });
   const mirT = ctex(128, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#6b7a8e'); g.addColorStop(.5, '#2b3442'); g.addColorStop(1, '#4a586b'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.09)'; c.beginPath(); c.moveTo(0, 20); c.lineTo(50, 0); c.lineTo(110, 0); c.lineTo(0, 120); c.fill(); });
@@ -440,7 +440,7 @@ function buildWorld() {
   pln(3.6, .675, glow(sFV), 0, 3.05, 5.985, Math.PI);          // logo + nama di atas pintu (terlihat dari dalam)
   { const im = new Image(); im.onload = () => {                // mural graffiti "GLORIAM" di dinding belakang
       const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
-      const mw = 8, mh = mw * im.height / im.width, m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), M({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const mw = 5, mh = mw * im.height / im.width, m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), M({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.position.set(0, 2.15, -5.99); scene.add(m); }; im.src = 'assets/mural.png'; }
   const posM = t => M({ map: t, roughness: .85 }); pln(.8, 1.15, posM(pos1), 6.9, 1.9, -5.95, 0); pln(.8, 1.15, posM(pos2), -7.9, 1.7, 3.2, Math.PI / 2);
   mirrorG = new THREE.Group(); scene.add(mirrorG); bx(1.4, 2.4, .08, black, 0, 0, 0, { p: mirrorG });

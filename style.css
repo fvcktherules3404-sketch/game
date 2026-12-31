@@ -300,7 +300,7 @@ body.gxon #grfB,body.gxon #grfP,body.incam #grfB,body.inpen #grfB,body.tryon #gr
 .sheet:not(.web) #pBag,.sheet:not(.web) #pSteps{display:none}
 /* kepala katalog hitam, sama dengan kepala web */
 .t-katalog .sheet-bar{background:var(--ink);padding-bottom:4px}
-.t-katalog #pTitle{order:2;color:#fff;text-align:center;font-size:28px}
+.t-katalog #pTitle{order:2;height:42px;font-size:0;background:url(assets/mural.png) center/contain no-repeat}
 .t-katalog #pClose{order:1;background:#fff;border:0;border-radius:14px;width:44px;min-width:44px;height:44px}
 .t-katalog #pBag{order:3;width:44px;height:44px;border-radius:14px;background:var(--sun);color:var(--ink)}
 .tabs-web{position:sticky;top:0;z-index:3;display:flex;gap:2px;overflow-x:auto;background:var(--ink);padding:6px 12px 12px;scrollbar-width:none;touch-action:pan-x}
