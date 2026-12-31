@@ -552,7 +552,8 @@ async function submit() {
     const id = await S.fb.saveOrder(orderData);           // fungsi asli toko utama: ID FVCK-XXXXXX, lacak, indeks
     if (!id) throw new Error('saveOrder null');
     if (co.voucher) { try { await S.fb.updateVoucherKuota(co.voucher.id, co.voucher.kuota - 1); } catch {} }
-    fetch(GAS_ORDER_BACKUP, { method: 'POST', mode: 'no-cors', cache: 'no-cache', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(orderData) }).catch(() => {});
+    // email pembeli lewat server (Resend); Apps Script mencatat, dan baru mengirim ke pembeli kalau server gagal
+    payApi('/invoice', { kode: orderData.kodePelunasan }).then(r => r.ok).catch(() => false).then(ok => fetch(GAS_ORDER_BACKUP, { method: 'POST', mode: 'no-cors', cache: 'no-cache', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(ok ? { ...orderData, email: '', emailPembeli: orderData.email } : orderData) })).catch(() => {});
     rec = { kode: orderData.kodePelunasan, via: 'midtrans', mode: by.mode, payAmount: by.nominal, status: 'pending', total: c.total, sub: c.sub, ongkir: c.ongkir, d: c.d, items: flat, nama: orderData.nama, at: new Date().toISOString() };
   } catch (e) { console.error(e); return lepas('Gagal menyimpan pesanan. Periksa koneksi lalu coba lagi (pesananmu belum terkirim).'); }
   T('pesan'); putRec(rec); if (!co.item) { S.cart = []; saveCart(); } co = coBaru(); resetPay();
