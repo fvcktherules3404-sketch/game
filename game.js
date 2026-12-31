@@ -154,7 +154,7 @@ function hangerGeo() {
   const ring = new THREE.TorusGeometry(.03, .007, 5, 14); ring.rotateY(Math.PI / 2); ring.translate(0, .2, 0);
   return mergeG([tube, stem, ring]);
 }
-const CN = [[/hitam|black/i, '#141414'], [/putih|white/i, '#e9e9e6'], [/abu|grey|gray|ash|charcoal/i, '#7d7d80'], [/biru|blue|navy/i, '#2c4a7a'], [/merah|red|maroon/i, '#8a1d1d'], [/hijau|green|olive/i, '#3c5a3a'], [/krem|cream|beige|sand|coklat|brown/i, '#b9a98b'], [/kuning|yellow/i, '#d6c43a']];
+const CN = [[/hitam|black/i, '#141414'], [/putih|white/i, '#e9e9e6'], [/abu|grey|gray|ash|charcoal/i, '#7d7d80'], [/biru|blue|navy/i, '#2c4a7a'], [/merah|red|maroon/i, '#8a1d1d'], [/hijau|green|olive/i, '#3c5a3a'], [/coklat|cokelat|brown/i, '#4a1f20'], [/krem|cream|beige|sand/i, '#b9a98b'], [/kuning|yellow/i, '#d6c43a']];
 const colorOf = p => { const s = (p.colors && p.colors[0]) || ''; for (const [re, c] of CN) if (re.test(s)) return c; return ['#141414', '#e9e9e6', '#7d7d80'][(p.name || '').length % 3]; };
 
 /* ---------- hanger + kaos: SATU geometri bersama; tekstur (desain asli produk) per hanger, hanya untuk yang dekat ---------- */
