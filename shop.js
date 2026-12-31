@@ -54,7 +54,7 @@ function show(title, html, backFn, o = {}) {
 }
 function lencanaTas() { const n = cartCount(), b = $('#pBagN'); b.textContent = n; b.hidden = !n; P.bag.setAttribute('aria-label', n ? `Keranjang, ${n} barang` : 'Keranjang'); }
 // kotak kecil di atas halaman: tabel ukuran, voucher, konfirmasi
-function mdl(html, cls = '') { tutupMdl(); const m = document.createElement('div'); m.className = 'mdl'; m.innerHTML = `<div class="mdl-in ${cls}" role="dialog" aria-modal="true">${html}</div>`; m.addEventListener('pointerdown', e => { if (e.target === m) tutupMdl(); }); P.sheet.append(m); }
+function mdl(html, cls = '') { tutupMdl(); const m = document.createElement('div'); m.className = 'mdl modal-overlay'; m.innerHTML = `<div class="mdl-in modal-card ${cls}" role="dialog" aria-modal="true">${html}</div>`; m.addEventListener('pointerdown', e => { if (e.target === m) tutupMdl(); }); P.sheet.append(m); }
 const tutupMdl = () => { const m = $('.mdl', P.sheet); m && m.remove(); };
 export function closePanel() { P.el.hidden = true; ui.onChange(false); }
 export const panelOpen = () => !P.el.hidden;
@@ -71,7 +71,7 @@ export async function initShop(onUpdate) {
       S.products = list.filter(diGame).map(p => ({
         id: p.id, name: p.nama || '', price: p.harga, priceN: digits(p.harga), badge: (p.badge || '').toLowerCase(),
         status: p.status || '', colors: p.warna ? p.warna.split('/').map(c => c.trim()).filter(Boolean) : [],
-        stock: p.stok ? p.stok.split('/').map(s => s.trim()) : [], thumb: p.thumbnail || '', design: p.desain || '', details: p.details || [],
+        stock: p.stok ? p.stok.split('/').map(s => s.trim()) : [], thumb: p.thumbnail || '', design: p.desain || '', kaosCoba: p.kaosCoba, details: p.details || [],
         specs: p.specs || '', addons: Array.isArray(p.tambahan) ? p.tambahan.filter(a => a && a.nama).map(a => ({ nama: String(a.nama), harga: Number(a.harga) || 0 })) : [], dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0, kodePrefix: p.kodePrefix || '', poClosed: !!p.poClosed, order: p.order || 0
       })).filter(p => ['pre', 'ready', 'sold'].includes(p.badge)).sort((a, b) => b.order - a.order);
       S.status = 'ok'; notify(onUpdate);
@@ -92,7 +92,7 @@ export async function initShop(onUpdate) {
       notify(onUpdate);
       if (view === 'product' && !P.el.hidden && sel.pid) openProduct(sel.pid, prodBack);
     });
-    if (S.fb.listenTabelUkuran) S.fb.listenTabelUkuran(baris => { UKURAN = baris.map(b => [b.u, b.l, b.p]); });
+    if (S.fb.listenTabelUkuran) S.fb.listenTabelUkuran(baris => { UKURAN = baris.map(b => [b.u, b.l, b.p]); document.dispatchEvent(new Event('tabel-ukuran')); });
     S.fb.onAuthStateChanged(S.fb.auth, u => { S.user = u; });
   } catch (e) { console.error('Gagal memuat firebase.js utama', e); S.status = 'error'; notify(onUpdate); }
 }
@@ -202,7 +202,7 @@ export function openProduct(pid, back = () => openCatalog()) {
   const habis = p.badge === 'sold' || p.poClosed || (stokTracked(p) && stokTotal(p) <= 0);
   const why = ok ? '' : `<div class="stokinfo habis">${p.badge === 'sold' ? 'Produk ini sudah habis (arsip).' : p.poClosed ? 'Pre order sudah ditutup.' : habis ? 'Stok habis.' : 'Varian belum tersedia.'}</div>`;
   const wa = 'https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya soal ${p.name}.`);
-  show(p.name, `<div class="hal"><div class="ft-w"><div class="ft">${imgs}</div><span class="ft-n" ${foto.length < 2 ? 'hidden' : ''}>1/${foto.length}</span></div>
+  show(p.name, `<div class="hal"><div class="ft-w"><div class="ft">${imgs}</div><span class="ft-n" ${foto.length < 2 ? 'hidden' : ''}>1/${foto.length}</span>${bisaDicoba(p) ? `<button class="btn-coba" data-act="coba">${IKON_KAMERA}Coba di badanmu</button>` : ''}</div>
     <h2 class="nm">${esc(p.name)}</h2><div class="hrg">${esc(rp(unitPrice(p, sel.addons)))}</div><p class="dp-web" id="detDp" hidden></p>${why}
     ${ok && !p.acc ? `<div class="pil" id="aW"><div class="sl"><span>PILIH WARNA</span></div><div class="ops">${colors}</div></div>
     <div class="pil" id="aU"><div class="sl"><span>PILIH UKURAN</span><button class="lk" data-act="guide">Tabel ukuran</button></div><div class="ops">${sizes}</div></div>` : ''}${ok ? stokInfoText(p) : ''}
@@ -217,6 +217,7 @@ export function openProduct(pid, back = () => openCatalog()) {
   if (ok) muatBayar().then(() => { const el = $('#detDp'); if (!el || view !== 'product' || sel.pid !== pid || !payS || !S.fb.hitungMinDP || p.dpAllowed === 'no') return;
     const total = unitPrice(p, sel.addons), min = minDP(total, [{ p, unit: total, qty: 1 }]); el.hidden = !(min < total); el.textContent = `Bisa DP mulai ${rp(min)}`; });
 }
+const IKON_KAMERA = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';
 const IKON_TAS = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>';
 const IKON_HAPUS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>';
 function kurangPilihan() {                                         // pilihan yang masih kosong ditandai merah lalu digulirkan ke layar
@@ -239,9 +240,51 @@ function beliSekarang() {                                          // langsung k
 let UKURAN = [['S', 47, 65], ['M', 49, 69], ['L', 51, 71], ['XL', 54, 74], ['XXL', 56, 76], ['XXXL', 58, 78]];      // bawaan; diganti isi admin (settings/tabelUkuran) kalau terbaca, sama dengan web
 const cm = n => String(n).replace('.', ',');
 function openSizeGuide() {
-  mdl(`<h3>Panduan Ukuran</h3><p>Ukur kaos yang biasa kamu pakai, lalu cari angka yang paling dekat.</p>
-    <table><tr><th>Ukuran</th><th>Lebar (cm)</th><th>Panjang (cm)</th></tr>${UKURAN.map(u => `<tr class="${u[0] === sel.size ? 'on' : ''}"><td><b>${esc(u[0])}</b></td><td>${cm(u[1])}</td><td>${cm(u[2])}</td></tr>`).join('')}</table>
+  mdl(`<h3 class="modal-title">Panduan Ukuran</h3>
+    <div class="ukuran-tab" role="tablist"><button role="tab" data-act="tab" data-v="tabel">Tabel</button><button role="tab" data-act="tab" data-v="cari">Cari ukuran</button></div>
+    <div class="ukuran-panel"><div role="tabpanel" data-panel="tabel" aria-label="Tabel ukuran"><p>Ukur kaos yang biasa kamu pakai, lalu cari angka yang paling dekat.</p>
+    <table><tr><th>Ukuran</th><th>Lebar (cm)</th><th>Panjang (cm)</th></tr>${UKURAN.map(u => `<tr class="${u[0] === sel.size ? 'on' : ''}"><td><b>${esc(u[0])}</b></td><td>${cm(u[1])}</td><td>${cm(u[2])}</td></tr>`).join('')}</table></div></div>
     <div class="mdl-b"><button data-act="mtutup">TUTUP</button></div>`);
+  $('.ukuran-panel').append(cariEl); tabUkuran('tabel');
+}
+
+/* ---------- Cari ukuran & Coba di badanmu: kode dan tampilannya milik web utama (ukuran.js, coba-foto/), dimuat saat dibuka ---------- */
+const cariEl = document.createElement('div'); cariEl.dataset.panel = 'cari'; cariEl.setAttribute('role', 'tabpanel'); cariEl.setAttribute('aria-label', 'Cari ukuran');
+const KUNCI_BADAN = 'ftr_badan';      // tinggi & berat, hanya di HP pembeli
+async function tabUkuran(tab) {
+  P.sheet.querySelectorAll('.ukuran-tab button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === tab));
+  P.sheet.querySelectorAll('.ukuran-panel > div').forEach(d => d.classList.toggle('buka', d.dataset.panel === tab));
+  const p = byId(sel.pid); if (tab !== 'cari' || !p) return;
+  try {
+    const { cariUkuran } = await import(MAIN_ORIGIN + '/ukuran.js?v=2');
+    let badan = null; try { badan = JSON.parse(localStorage.getItem(KUNCI_BADAN)); } catch {}
+    await cariUkuran(cariEl, {
+      badan, simpan: b => { try { localStorage.setItem(KUNCI_BADAN, JSON.stringify(b)); } catch {} },
+      tabel: () => SIZES.map(s => UKURAN.find(u => u[0] === s)).filter(Boolean).map(([u, l, p]) => ({ u, l, p })),
+      warna: () => sel.color, ada: u => sizeOk(p, sel.color, u),
+      pakai: u => { sel.size = u; T('ukuran', u); openProduct(p.id, prodBack); },
+      tanya: () => window.open('https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya ukuran ${p.name}.`), '_blank', 'noopener')
+    });
+  } catch (e) { console.warn('cari ukuran:', e); tabUkuran('tabel'); ui.toast('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
+}
+const bisaDicoba = p => !p.acc && orderable(p) && [...p.details, p.thumb].some(u => /^https:\/\/res\.cloudinary\.com\//.test(u));
+async function cobaBadan() {
+  const p = byId(sel.pid); if (!p || !bisaDicoba(p)) return;
+  T('coba', p.name);
+  if (!sel.color) { sel.color = p.colors.find(c => warnaOk(p, c)) || p.colors[0]; openProduct(p.id, prodBack); }
+  try {
+    const { bukaCobaFoto } = await import(MAIN_ORIGIN + '/coba-foto/coba-foto.js?v=14');
+    await bukaCobaFoto({
+      server: 'https://fvck-coba-foto.gooletok.workers.dev', teksBeli: 'Beli sekarang',
+      keadaan: () => ({
+        nama: p.name, harga: rp(unitPrice(p, sel.addons)), foto: p.thumb, fotoProduk: p.details.length ? p.details : [p.thumb], desain: p.design, kaosCoba: p.kaosCoba,
+        warna: p.colors.map(c => ({ nama: c, aktif: sel.color === c, ada: warnaOk(p, c), contoh: contohWarna(c) })),
+        ukuran: SIZES.filter(s => sizeOk(p, sel.color, s)).map(s => ({ nama: s, aktif: sel.size === s, ada: true }))
+      }),
+      pilih: (jenis, v) => { sel[jenis === 'warna' ? 'color' : 'size'] = v; openProduct(p.id, prodBack); },
+      beli: beliSekarang, catat: x => T(x === 'jadi' ? 'coba_jadi' : 'coba_gagal', x)
+    });
+  } catch (e) { console.warn('coba:', e); ui.toast('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
 }
 
 /* ---------- Tas ---------- */
@@ -606,6 +649,8 @@ P.sheet.addEventListener('click', async e => {
   else if (a === 'color') { sel.color = v; T('warna', v); openProduct(sel.pid, prodBack); }
   else if (a === 'addon') { const ad = byId(sel.pid)?.addons[Number(v)]; if (ad) { const k = sel.addons.indexOf(ad.nama); if (k >= 0) sel.addons.splice(k, 1); else sel.addons.push(ad.nama); openProduct(sel.pid, prodBack); } }
   else if (a === 'guide') openSizeGuide();
+  else if (a === 'tab') tabUkuran(v);
+  else if (a === 'coba') cobaBadan();
   else if (a === 'size') { sel.size = v; T('ukuran', v); openProduct(sel.pid, prodBack); }
   else if (a === 'add') masukTas();
   else if (a === 'beli') beliSekarang();

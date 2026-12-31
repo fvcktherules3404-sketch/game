@@ -428,3 +428,16 @@ body.gxon #grfB,body.gxon #grfP,body.incam #grfB,body.inpen #grfB,body.tryon #gr
 @media(min-width:700px){.kt-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.sheet.web{width:min(640px,100%);height:min(860px,96%)}.ft img{flex-basis:62%;width:62%}.ft-n{left:calc(20px + (100% - 40px)*.62 - 12px)}}
 @media (max-width:379px){.web .sheet-bar{padding-left:10px;padding-right:10px;gap:6px}.web .sheet-bar #pBack{padding:8px 12px}#pSteps{gap:4px}#pSteps i{width:5px}#pSteps .on{padding:0 9px}}
 @media (max-height:500px){.foot{position:static}}
+
+/* Cari ukuran & Coba di badanmu: isinya dari web utama (ukuran.css, coba-foto.css), di sini hanya tab, tombol, dan nama warnanya */
+.mdl,.cf{--font-ui:var(--ui);--ink-2:var(--ink2);--danger:var(--red)}
+.mdl{padding-bottom:calc(18px + var(--papan-ketik,0px))}
+.btn-coba{position:absolute;left:32px;bottom:12px;gap:7px;min-height:38px;padding:0 14px 0 12px;border-width:1.5px;box-shadow:none;font-size:13px;text-transform:none}
+.btn-coba::after{content:'';position:absolute;inset:-6px}
+.ukuran-tab{display:grid;grid-template-columns:1fr 1fr;margin:10px 0 18px;border-bottom:1.5px solid var(--line)}
+.ukuran-tab button,.ukuran-tab button:hover{margin:0 0 -1.5px;padding:12px 4px;border:0;border-bottom:2.5px solid transparent;border-radius:0;background:none;box-shadow:none;color:var(--muted);text-transform:none}
+.ukuran-tab button[aria-selected=true]{border-color:var(--ink);color:var(--ink)}
+.ukuran-panel{display:grid;min-height:410px}.ukuran-panel>div{grid-area:1/1;min-width:0;visibility:hidden}.ukuran-panel>.buka{visibility:visible}
+.uk .uk-nilai input{min-height:0}.uk .uk-longgar input{min-height:0}
+.uk .uk-pakai{min-height:54px;font-size:16px;background:var(--ink);color:var(--cream);box-shadow:none}
+@media(min-width:601px){.mdl-in:has(.ukuran-panel){padding-inline:28px}}
