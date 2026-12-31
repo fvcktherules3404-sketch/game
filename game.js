@@ -1,5 +1,5 @@
-import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261229';
-import { initPhone } from './phone.js?v=20261229';
+import { S, initShop, bindUI, openCatalog, openProduct, openCart, openCheckout, openReceipt, hasReceipt, closePanel, panelOpen, cartCount, showRaw, getBannerText, rp, MAIN_ORIGIN, logout, esc } from './shop.js?v=20261230';
+import { initPhone } from './phone.js?v=20261230';
 import { createPhoneCam } from './cam.js?v=2';
 let pcam = null;
 import { bindPay } from './pay.js?v=20261051';
@@ -379,8 +379,8 @@ function buildWorld() {
     if (grafiti) c.drawImage(grafiti, w / 2 - 167, 16, 472, 160); else c.fillText('GLORIAM', w / 2, h / 2 + 33); };
   const sFV = ctex(1024, 192, drawFV);
   { const im = new Image(); im.onload = () => { logoImg = im; drawFV(sFV.image.getContext('2d'), 1024, 192); sFV.needsUpdate = true; }; im.src = 'assets/logo.png'; const gr = new Image(); gr.onload = () => { grafiti = gr; drawFV(sFV.image.getContext('2d'), 1024, 192); sFV.needsUpdate = true; }; gr.src = 'assets/mural.png'; }
-  const sBorn = lab(512, 112, (c, w, h) => { c.font = '900 56px Impact, sans-serif'; c.fillText('MAKE STAND WITH PRIDE', w / 2, h / 2 + 20); });
-  const sCult = lab(512, 112, (c, w, h) => { c.font = '900 52px Impact, sans-serif'; c.fillText('SOCCER CULTURE', w / 2, h / 2 + 19); });
+  const sBorn = lab(512, 112, (c, w, h) => { c.font = '900 72px Impact, sans-serif'; c.fillText('WITH PRIDE', w / 2, h / 2 + 26, 460); });
+  const sCult = lab(512, 112, (c, w, h) => { c.font = '900 72px Impact, sans-serif'; c.fillText('MAKE STAND', w / 2, h / 2 + 26, 460); });
   const sDrop = lab(256, 170, (c, w, h) => { c.font = '900 44px Impact, sans-serif'; c.fillText('NEW DROP', w / 2, 70); c.font = '18px monospace'; c.fillText('PRE ORDER · READY', w / 2, 104); c.fillText('SCAN · TAP · BELI', w / 2, 130); });
   const pos1 = lab(256, 360, (c, w, h) => { c.font = '900 80px Impact, sans-serif'; c.fillText('STAND', w / 2, 120); c.fillText('WITH', w / 2, 200); c.fillText('PRIDE', w / 2, 280); }, '#f3efe6');
   const pos2 = lab(256, 360, (c, w, h) => { c.font = '900 120px Impact, sans-serif'; c.fillText('26', w / 2, 200); c.font = '20px monospace'; c.fillText('STREET · SOCCER · SOCIAL', w / 2, 300); }, '#e9e9e6');
@@ -455,7 +455,7 @@ function buildWorld() {
   bx(1.9, .06, .42, woodM, -4.6, .46, 4.7, { cs: true }); [-.8, .8].forEach(x => bx(.06, .43, .36, metal, -4.6 + x, .215, 4.7, { cs: true }));
   const cardM = M({ map: T.card, roughness: .95 });
   [[7.05, .25, 3.1, .8, .5, .8, 0], [7.05, .7, 3.1, .7, .4, .7, .2], [7.05, 1.05, 3.1, .5, .3, .5, -.1], [-7.35, .25, 3.8, .8, .5, .8, .1], [-7.3, .7, 3.85, .6, .4, .6, .35]].forEach(([x, y, z, w, h, d, ry]) => bx(w, h, d, cardM, x, y, z, { ry, cs: true }));
-  /* meja AKSESORIS: dinding kiri, di samping kaca depan (antara papan SOCCER CULTURE dan poster 26) */
+  /* meja AKSESORIS: dinding kiri, di samping kaca depan (antara papan MAKE STAND dan poster 26) */
   { const sAks = lab(512, 112, (c, w, h) => { c.font = '900 56px Impact, sans-serif'; c.fillText('AKSESORIS', w / 2, h / 2 + 20); });
     const AX = -7.68, AZ = 1.85, AL = 1.3, AD = .6, AH = .8;
     bx(AD, .07, AL, woodM, AX, AH, AZ, { cs: true });                                               // papan meja

@@ -62,12 +62,13 @@ $('#pClose').onclick = closePanel; $('#pBack').onclick = () => P.backFn && P.bac
 P.el.addEventListener('pointerdown', e => { if (e.target === P.el) closePanel(); });
 
 /* ---------- Firebase + katalog (live) ---------- */
+const diGame = p => p.tampilGame !== 'no';   // pilihan "Tampilkan di game?" di admin; belum diisi = tampil
 export async function initShop(onUpdate) {
   loadCart();
   try {
     S.fb = await import(FB_URL);
     S.fb.listenProduk(list => {
-      S.products = list.map(p => ({
+      S.products = list.filter(diGame).map(p => ({
         id: p.id, name: p.nama || '', price: p.harga, priceN: digits(p.harga), badge: (p.badge || '').toLowerCase(),
         status: p.status || '', colors: p.warna ? p.warna.split('/').map(c => c.trim()).filter(Boolean) : [],
         stock: p.stok ? p.stok.split('/').map(s => s.trim()) : [], thumb: p.thumbnail || '', design: p.desain || '', details: p.details || [],
@@ -78,7 +79,7 @@ export async function initShop(onUpdate) {
     // Aksesoris: koleksi terpisah, tanpa warna/ukuran. Dinormalisasi ke bentuk produk (varian tunggal '-') supaya
     // keranjang, stok, checkout & struk memakai kode yang sama dengan kaos.
     if (S.fb.listenAksesoris) S.fb.listenAksesoris(list => {
-      S.acc = list.map(p => ({
+      S.acc = list.filter(diGame).map(p => ({
         id: p.id, acc: true, name: p.nama || '', price: p.harga, priceN: digits(p.harga), badge: (p.badge || '').toLowerCase(),
         status: p.status || '', colors: [AKS], stock: [AKS], thumb: p.thumbnail || '', design: p.desain || '', details: p.details || [],
         specs: p.specs || '', addons: [], dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0, kodePrefix: p.kodePrefix || '', poClosed: !!p.poClosed, order: p.order || 0, big: !!p.besar   // big = tampil besar menempel di tembok (game 3D), tanpa bingkai
