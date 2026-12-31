@@ -2,7 +2,7 @@
    1) Statistik harian (stats/): kunjungan, pengunjung unik hari itu, perangkat baru. Satu permintaan per halaman dibuka.
    2) Aktivitas per perangkat (aktivitas/{hari}_{perangkat}): urutan aksi pelanggan (buka halaman, lihat produk, pilih ukuran/warna,
       isi alamat, bayar, keluar) lengkap dengan jam. Dibaca admin di Insight > Aktivitas.
-   Perangkat dikenali dari ID acak (cookie milik sendiri di fucktherules.my.id + localStorage), bukan IP.
+   Perangkat dikenali dari ID acak (cookie milik sendiri di gloriam.id + localStorage), bukan IP.
    Yang dikirim hanya nama aksi, nama produk, ukuran, dan warna. Isi alamat, nama, nomor HP, dan email TIDAK pernah dikirim.
    Situs lain bisa memanggil window.ftrEvent(kode, detail, {once:true}) untuk mencatat aksi sendiri. */
 (function () {
@@ -31,7 +31,7 @@
       var ID_RE = /^[a-z0-9]{8,16}$/;
       var rand = function (n) { var a = "abcdefghijklmnopqrstuvwxyz0123456789", o = "", b = new Uint8Array(n); try { crypto.getRandomValues(b); } catch (e) { for (var i = 0; i < n; i++) b[i] = Math.floor(Math.random() * 256); } for (var j = 0; j < n; j++) o += a[b[j] % 36]; return o; };
       var cookieGet = function (n) { var m = document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)")); return m ? decodeURIComponent(m[1]) : ""; };
-      var cookieSet = function (n, v) { var dom = /(^|\.)fucktherules\.my\.id$/.test(location.hostname) ? "; domain=.fucktherules.my.id" : ""; document.cookie = n + "=" + v + dom + "; path=/; max-age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); };
+      var cookieSet = function (n, v) { var dom = /(^|\.)gloriam\.id$/.test(location.hostname) ? "; domain=.gloriam.id" : ""; document.cookie = n + "=" + v + dom + "; path=/; max-age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); };
       var dev = ""; try { dev = cookieGet("ftr_dev"); } catch (e) { }
       if (!ID_RE.test(dev)) { try { dev = localStorage.getItem("ftr.dev") || ""; } catch (e) { dev = ""; } }
       if (!ID_RE.test(dev)) dev = rand(12);

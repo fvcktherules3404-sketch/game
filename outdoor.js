@@ -280,7 +280,7 @@ export function createExt(c) {
     // meja DJ krem: bilah hitam tegak + papan nama
     box(3.1, 1, .8, KREM, bx, .86, bz + 1.2); box(3.24, .06, .94, INK, bx, 1.38, bz + 1.2); box(3.14, .06, .84, INK, bx, .39, bz + 1.2);
     for (let i = 0; i < 6; i++) [-1, 1].forEach(sx => box(.03, .9, .02, INK, bx + sx * (1.49 - i * .085), .87, bz + 1.605));
-    /* papan nama meja: logo FUCK THE RULES (burung + huruf grafiti asli) */
+    /* papan nama meja: logo GLORIAM (burung + huruf grafiti asli) */
     const ledCv = mkCv(1024, 420), ledT = toTex(ledCv), drawLed = (bird, word) => { const g = ledCv.getContext('2d'); g.fillStyle = '#f3efe6'; g.fillRect(0, 0, 1024, 420); g.strokeStyle = '#151515'; g.lineWidth = 12; g.strokeRect(6, 6, 1012, 408);
       if (bird) g.drawImage(bird, 46, 0, 228, 320, 34, 34, 251, 352); if (word) { g.drawImage(word, 0, 0, 746, 202, 306, 42, 682, 185); g.drawImage(word, 756, 0, 524, 202, 402, 224, 418, 161); } ledT.needsUpdate = true; };
     drawLed(); { const im = {}, ld = k => { const i = new Image(); i.onload = () => { im[k] = k === 'mural' ? paint(i.width, i.height, (g, W2, H2) => { g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, W2, H2), p = d.data; for (let n = 0; n < p.length; n += 4) { const t = clamp((p[n] - 25) / 50, 0, 1); p[n] = 255 * t; p[n + 1] = 226 * t; p[n + 2] = 20 * t; } g.putImageData(d, 0, 0); }) : i; drawLed(im.logo, im.mural); }; i.src = 'assets/' + k + '.png'; }; if (typeof Image === 'function') { ld('logo'); ld('mural'); } }   // isi huruf dibuat kuning seperti burungnya supaya terbaca dari jauh
@@ -310,7 +310,7 @@ export function createExt(c) {
     g.fillStyle = '#c8c4bc'; g.fillRect(470, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(480, 130 + i * 13, 130, 6); g.fillStyle = '#c8c4bc'; g.fillRect(1000, 120, 150, 90); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 6; i++) g.fillRect(1010, 130 + i * 13, 130, 6); });
   const eastFace = tex(Math.round(SD * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                         // dilihat dari timur: kiri gambar = selatan
     g.fillStyle = '#e2ded6'; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < H2; y += 110) g.fillRect(0, y, W2, 2);
-    g.fillStyle = '#111114'; g.fillRect(0, 0, W2, 120); g.fillStyle = '#f3efe6'; g.fillRect(0, 120, W2, 5); txt(g, 'FVCKTHERULES', W2 / 2, 56, 84, '#f3efe6');
+    g.fillStyle = '#111114'; g.fillRect(0, 0, W2, 120); g.fillStyle = '#f3efe6'; g.fillRect(0, 120, W2, 5); txt(g, 'GLORIAM', W2 / 2, 56, 84, '#f3efe6');
     g.fillStyle = '#c8c4bc'; g.fillRect(690, 200, 130, 80); g.fillStyle = '#6a6a6a'; for (let i = 0; i < 5; i++) g.fillRect(698, 208 + i * 13, 114, 6);
     g.fillStyle = '#34343a'; g.fillRect(0, H2 - 36, W2, 36); g.fillStyle = '#17171a'; g.fillRect((STORE.z1 - DOOR_Z) * FPM - 100, H2 - 280, 200, 280); });
   const westFace = tex(Math.round(SD * FPM), Math.round(STORE.h * FPM), (g, W2, H2) => {                          // dilihat dari barat: kiri gambar = utara. Dinding pantul lapangan
@@ -527,7 +527,7 @@ export function createExt(c) {
     solidBox(EX - .25, SZ, EX, EZ, 3.1); solidBox(SX, EZ - .25, EX, EZ, 3.1);
     [[SX + .1, SZ + .1], [SX + .1, EZ - .3], [EX - .3, SZ + .1]].forEach(([x, z]) => { box(.14, 3.1, .14, gold, x, 1.55, z); solidBox(x - .08, z - .08, x + .08, z + .08); });
     box(.22, .55, d, white, SX + .1, 3.3, cz); box(w, .55, .22, white, cx, 3.3, SZ + .1); box(w, .06, d, white, cx, 3.6, cz);        // kanopi
-    sign('FVCKTHERULES', 3.6, .42, SX - .02, 3.3, cz, '#151515', '#f6f4ee', outG, -Math.PI / 2); sign('POP-UP STORE', 3.2, .42, cx, 3.3, SZ - .02, '#151515', '#f6f4ee', outG, Math.PI);
+    sign('GLORIAM', 3.6, .42, SX - .02, 3.3, cz, '#151515', '#f6f4ee', outG, -Math.PI / 2); sign('POP-UP STORE', 3.2, .42, cx, 3.3, SZ - .02, '#151515', '#f6f4ee', outG, Math.PI);
     box(1.15, 2.15, .06, ink, 18.6, 1.15, EZ - .2); const mir = box(1, 2, .02, 0xaebfd0, 18.6, 1.15, EZ - .24);                     // cermin
     mir.material = basic({ color: 0x9fb4c8 }); sign('CERMIN', .9, .24, 18.6, 2.45, EZ - .18, '#f6f4ee', '#151515', outG, Math.PI); }
   // rak gantung PRE ORDER (dinding selatan) & READY STOCK (dinding timur): hanger + kaos + rel PERSIS seperti indoor (dibangun game.js lewat c.setRack),

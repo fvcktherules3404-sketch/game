@@ -375,11 +375,11 @@ function buildWorld() {
   const glow = t => M({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .55, roughness: .6 });
   let logoImg = null;
   const drawFV = (c, w, h) => { c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f2f2f2'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#f2f2f2'; c.textAlign = 'center'; c.font = '900 96px Impact, "Arial Black", sans-serif';
-    if (logoImg) { c.fillStyle = '#fffdf3'; c.beginPath(); c.arc(112, h / 2, 64, 0, 7); c.fill(); const lh = 112, lw = lh * logoImg.width / logoImg.height; c.drawImage(logoImg, 112 - lw / 2, h / 2 - lh / 2, lw, lh); c.fillStyle = '#f2f2f2'; c.fillText('FVCK THE RULES', w / 2 + 70, h / 2 + 33); }
-    else c.fillText('FVCK THE RULES', w / 2, h / 2 + 33); };
+    if (logoImg) { c.fillStyle = '#fffdf3'; c.beginPath(); c.arc(112, h / 2, 64, 0, 7); c.fill(); const lh = 112, lw = lh * logoImg.width / logoImg.height; c.drawImage(logoImg, 112 - lw / 2, h / 2 - lh / 2, lw, lh); c.fillStyle = '#f2f2f2'; c.fillText('GLORIAM', w / 2 + 70, h / 2 + 33); }
+    else c.fillText('GLORIAM', w / 2, h / 2 + 33); };
   const sFV = ctex(1024, 192, drawFV);
   { const im = new Image(); im.onload = () => { logoImg = im; drawFV(sFV.image.getContext('2d'), 1024, 192); sFV.needsUpdate = true; }; im.src = 'assets/logo.png'; }
-  const sBorn = lab(512, 112, (c, w, h) => { c.font = '900 56px Impact, sans-serif'; c.fillText('BORN TO DISOBEY', w / 2, h / 2 + 20); });
+  const sBorn = lab(512, 112, (c, w, h) => { c.font = '900 56px Impact, sans-serif'; c.fillText('MAKE STAND WITH PRIDE', w / 2, h / 2 + 20); });
   const sCult = lab(512, 112, (c, w, h) => { c.font = '900 52px Impact, sans-serif'; c.fillText('SOCCER CULTURE', w / 2, h / 2 + 19); });
   const sDrop = lab(256, 170, (c, w, h) => { c.font = '900 44px Impact, sans-serif'; c.fillText('NEW DROP', w / 2, 70); c.font = '18px monospace'; c.fillText('PRE ORDER · READY', w / 2, 104); c.fillText('SCAN · TAP · BELI', w / 2, 130); });
   const pos1 = lab(256, 360, (c, w, h) => { c.font = '900 80px Impact, sans-serif'; c.fillText('FVCK', w / 2, 120); c.fillText('THE', w / 2, 200); c.fillText('RULES', w / 2, 280); }, '#f3efe6');
@@ -438,7 +438,7 @@ function buildWorld() {
     pln(w, h, glow(t), side ? x - Math.sign(x) * .012 : x, y, side ? z : z + .02, ry);
   });
   pln(3.6, .675, glow(sFV), 0, 3.05, 5.985, Math.PI);          // logo + nama di atas pintu (terlihat dari dalam)
-  { const im = new Image(); im.onload = () => {                // mural graffiti "FVCK THE RULES" di dinding belakang
+  { const im = new Image(); im.onload = () => {                // mural graffiti "GLORIAM" di dinding belakang
       const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
       const mw = 8, mh = mw * im.height / im.width, m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), M({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.position.set(0, 2.15, -5.99); scene.add(m); }; im.src = 'assets/mural.png'; }
@@ -498,7 +498,7 @@ function buildWorld() {
 }
 function drawScreen() {
   const n = cartCount(), c = scrCv.getContext('2d'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 160);
-  c.fillStyle = '#f3efe6'; c.font = '900 26px Impact, sans-serif'; c.textAlign = 'center'; c.fillText('FVCKTHERULES', 128, 46);
+  c.fillStyle = '#f3efe6'; c.font = '900 26px Impact, sans-serif'; c.textAlign = 'center'; c.fillText('GLORIAM', 128, 46);
   c.fillStyle = '#f2f2f2'; c.font = '16px monospace'; c.fillText(n ? n + ' ITEM DI TAS' : 'TAS KOSONG', 128, 86); c.fillText('[E] CHECKOUT', 128, 118); scrTex.needsUpdate = true;
 }
 
@@ -591,7 +591,7 @@ async function board() {
   say('PAPAN DROP', 'Memuat info…'); const b = bannerTxt || (bannerTxt = await getBannerText());
   say('PAPAN DROP', b && (b.topText || b.bottomText) ? [b.topText, b.bottomText].filter(Boolean).join(' · ') : 'Belum ada pengumuman. Pantau terus — next drop segera.');
 }
-const CITY_URL = 'https://city.fucktherules.my.id/', EMBED = /[?&]embed=1/.test(location.search);
+const CITY_URL = 'https://city.gloriam.id/', EMBED = /[?&]embed=1/.test(location.search);
 /* keluar toko = kembali ke kota: tertanam (iframe) -> beri tahu kota untuk menutup lapisan toko; berdiri sendiri -> buka kota */
 function exitToCity() { if (EMBED && window.parent !== window) window.parent.postMessage({ ftr: 'exit' }, '*'); else location.href = CITY_URL; }
 function door() { say('PINTU', 'Keluar dari toko dan kembali ke kota?', [['YA, KELUAR', () => { beep('door'); exitToCity(); }], ['TETAP DI SINI']]); }

@@ -2,7 +2,7 @@
 // browser hanya bicara ke API pembayaran (Cloudflare Worker "fvck-pay") yang memegang Server Key. Key Midtrans TIDAK ada di repo game.
 // Alamat Worker dibaca dari payment-config.js milik web utama (satu sumber kebenaran, seperti firebase.js).
 // Status LUNAS / DP diubah oleh SERVER (webhook Midtrans). Game tidak pernah menulis status bayar.
-const CFG_URL = 'https://fucktherules.my.id/payment-config.js?v=1';
+const CFG_URL = 'https://gloriam.id/payment-config.js?v=1';
 const SNAP_OK = /^https:\/\/app(\.sandbox)?\.midtrans\.com\/snap\/snap\.js$/;     // hanya host Snap resmi yang boleh dimuat
 const TIMEOUT = 25000;
 

@@ -39,8 +39,8 @@ export function createTryOn(c) {
   }
   let worn = null, base = null;                                  // kaos yang dipakai tetap (disimpan di perangkat)
   const KEY = 'fvckgame.kaos', bodyOf = () => c.getPM().g.children[0];
-  // Dibagi dengan kota lewat cookie ftr_kaos di .fucktherules.my.id (localStorage tidak terbaca antar sub-domain); '-' = sengaja dilepas. Pasangannya: city-tryon.js di repo city.
-  const putCookie = id => { try { const dom = /(^|\.)fucktherules\.my\.id$/.test(location.hostname) ? '; domain=.fucktherules.my.id' : ''; document.cookie = 'ftr_kaos=' + encodeURIComponent(id == null ? '-' : id) + dom + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch { } };
+  // Dibagi dengan kota lewat cookie ftr_kaos di .gloriam.id (localStorage tidak terbaca antar sub-domain); '-' = sengaja dilepas. Pasangannya: city-tryon.js di repo city.
+  const putCookie = id => { try { const dom = /(^|\.)gloriam\.id$/.test(location.hostname) ? '; domain=.gloriam.id' : ''; document.cookie = 'ftr_kaos=' + encodeURIComponent(id == null ? '-' : id) + dom + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch { } };
   const store = id => { try { id == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, String(id)); } catch { } putCookie(id); };
   const savedKaos = () => {
     try { const m = document.cookie.match(/(?:^|; )ftr_kaos=([^;]*)/); if (m) { const v = decodeURIComponent(m[1]); return v === '-' ? null : v; } } catch { }

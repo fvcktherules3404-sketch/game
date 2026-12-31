@@ -3,7 +3,7 @@
 import { S, rp } from './shop.js?v=20261229';
 import { mulaiBayar, isPaying, waitText } from './pay.js?v=20261051';
 
-const JOURNAL_URL = 'https://jurnal-fucktherules.my.id', MAIN_URL = 'https://fucktherules.my.id/';
+const JOURNAL_URL = 'https://jurnal.gloriam.id', MAIN_URL = 'https://gloriam.id/';
 const FS_URL = 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';   // sama dengan versi di firebase.js web utama
 const CATS = [['all', 'Semua'], ['football', 'Football'], ['indonesia', 'Indonesia'], ['world', 'World'], ['culture', 'Culture'], ['opinion', 'Opinion']];
 const TYPES = [['fire', '🔥'], ['heart', '❤️'], ['like', '👍']];
@@ -106,7 +106,7 @@ export function initPhone({ onOpen, onClose, onWeb, onCamera } = {}) {
       <button data-web="${JOURNAL_URL}"><span class="ph-ic" style="background:#111;color:#fffdf3">${ICON.book}</span><em>Jurnal</em></button>
       <button data-web="${MAIN_URL}"><span class="ph-ic" style="background:#b5c4ff;color:#111">${ICON.shop}</span><em>Toko</em></button>
     </div>
-    <div class="ph-brand"><img src="assets/logo.png" alt="" width="34" height="48"><span>fvcktherules</span></div>`;
+    <div class="ph-brand"><img src="assets/logo.png" alt="" width="34" height="48"><span>gloriam</span></div>`;
   }
 
   async function renderBerita() {
@@ -134,7 +134,7 @@ export function initPhone({ onOpen, onClose, onWeb, onCamera } = {}) {
     const list = app.querySelector('#phList'), my = ++tick;
     try {
       const items = data.posts || await loadPosts(); if (my !== tick) return;
-      list.innerHTML = items.length ? items.map(p => `<article class="ph-post" data-post="${esc(p.id)}"><header><span class="ph-av">F</span><div><strong>FvcktheRules</strong><span class="ph-tag adm">Admin</span>${p.pinned ? '<span class="ph-tag pin">Pinned</span>' : ''}<time>${fmtDT(p.createdAt)}</time></div></header>
+      list.innerHTML = items.length ? items.map(p => `<article class="ph-post" data-post="${esc(p.id)}"><header><span class="ph-av">F</span><div><strong>Gloriam</strong><span class="ph-tag adm">Admin</span>${p.pinned ? '<span class="ph-tag pin">Pinned</span>' : ''}<time>${fmtDT(p.createdAt)}</time></div></header>
         ${p.label ? `<h3>${esc(p.label)}</h3>` : ''}<p>${esc(p.content)}</p>${p.image ? `<img class="ph-pimg" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
         <div class="ph-act"><span>${TYPES.map(([t, e]) => `${e} ${p.counts?.[t] ?? 0}`).join('&nbsp;&nbsp;')}</span><button data-replies="${esc(p.id)}">💬 ${p.replyCount ?? 0} balasan</button></div><div class="ph-thread" hidden></div></article>`).join('')
         + `<button class="ph-btn2 ghost" data-web="${MAIN_URL}">Ikut diskusi di web utama ›</button>`

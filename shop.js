@@ -1,7 +1,7 @@
 // shop.js — katalog, tas, checkout, kasir. Memakai firebase.js milik website utama (saveOrder, listenProduk, voucher, auth).
 // TIDAK ada katalog/harga/ID order buatan sendiri: semua dari Firestore project fvcktherules-store.
 import { mulaiBayar, isPaying, payApi, tampilLoadingBayar, sembunyiLoadingBayar, statusNorm, waitText } from './pay.js?v=20261051';
-export const MAIN_ORIGIN = 'https://fucktherules.my.id';
+export const MAIN_ORIGIN = 'https://gloriam.id';
 const FB_URL = MAIN_ORIGIN + '/firebase.js?v=20261228';          // modul yang sama dengan website utama (satu sumber kebenaran; versi disamakan dgn script.js utama)
 const GAS_ORDER_BACKUP = 'https://script.google.com/macros/s/AKfycbypW_Y9MnUwXrC0kePXDn-IkSmYW23a5--sMcjzLBahNcXsq9XXsmP3MSPYYnKBd3x56g/exec';
 const GAS_BITESHIP = 'https://script.google.com/macros/s/AKfycbyDTEPvP5yndja35U02nkC4lsYRy3vQqVe2s4NTx-MxBE8MCSB9co2ztG5ZDMtJzuAO/exec';
@@ -166,7 +166,7 @@ export function openCatalog(f = rak) {
   const tabs = Object.entries(FILTERS).map(([k, v]) => `<button data-act="cat" data-v="${k}" ${k === f ? 'aria-current="page"' : ''}>${v[0]}</button>`).join('');
   const grid = list.map(p => `<div class="kt" data-act="prod" data-v="${esc(p.id)}"><span class="lc ${p.badge}">${esc(lencana(p))}</span>
     <img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy"><h3>${esc(p.name)}</h3><p>${esc(rp(p.priceN))}</p><button>${p.badge === 'sold' ? 'lihat' : 'select'}</button></div>`).join('');
-  show('fvcktherules', `<nav class="tabs-web">${tabs}</nav><div class="hal"><h2>${FILTERS[f][0]}</h2><p class="sub">${FILTERS[f][2]}</p>
+  show('gloriam', `<nav class="tabs-web">${tabs}</nav><div class="hal"><h2>${FILTERS[f][0]}</h2><p class="sub">${FILTERS[f][2]}</p>
     ${stateMsg() || (list.length ? `<div class="kt-grid">${grid}</div>` : `<div class="kosong-web"><p>${f === 'acc' ? 'Belum ada aksesoris.' : 'Belum ada produk di sini.'}</p></div>`)}</div>`, null, { web: 't-katalog r-' + f, bag: true });
   const on = $('.tabs-web [aria-current]'); if (on) on.parentNode.scrollLeft = on.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2;
 }
@@ -581,7 +581,7 @@ async function cekStatus() {
 export function openReceipt(r = readRec(), opt = {}) {
   if (!r) { ui.toast('Belum ada struk.'); return; }
   curRec = r;
-  show('Struk pesanan', `<div class="hal"><h2>Pesananmu</h2><div class="receipt"><h3>FVCKTHERULES</h3><div style="text-align:center;font-size:11px">BORN TO DISOBEY</div><div class="id" id="rid">${esc(r.kode)}</div>
+  show('Struk pesanan', `<div class="hal"><h2>Pesananmu</h2><div class="receipt"><h3>GLORIAM</h3><div style="text-align:center;font-size:11px">MAKE STAND WITH PRIDE</div><div class="id" id="rid">${esc(r.kode)}</div>
     <div style="text-align:center;font-size:11px">ID PESANAN — simpan untuk Pantau Pesanan</div><hr>
     ${r.items.map(i => `<div class="row"><span>${esc(i.nama)}${i.jenis === 'aksesoris' ? '' : ` (${esc(i.warna)}|${esc(i.size)}${i.tambahan ? esc(' + ' + i.tambahan) : ''})`}</span><span>${esc(String(i.harga).startsWith('Rp') ? i.harga : rp(digits(i.harga)))}</span></div>`).join('')}<hr>
     <div class="row"><span>Subtotal</span><span>${rp(r.sub)}</span></div><div class="row"><span>Ongkir</span><span>${rp(r.ongkir)}</span></div>${r.d ? `<div class="row"><span>Voucher</span><span>− ${rp(r.d)}</span></div>` : ''}
