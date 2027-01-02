@@ -1,6 +1,6 @@
 // phone.js — "HP" di dalam game: Berita & Diskusi diambil dari Firebase JURNAL (fvck-journal) milik web utama.
 // Hanya BACA (read-only), memakai query yang sama persis dengan journal.js di web utama. Membalas/bereaksi tetap lewat web utama.
-import { S, rp } from './shop.js?v=20261232';
+import { S, rp } from './shop.js?v=20261233';
 import { mulaiBayar, isPaying, waitText } from './pay.js?v=20261051';
 
 const JOURNAL_URL = 'https://jurnal.gloriam.id', MAIN_URL = 'https://gloriam.id/';

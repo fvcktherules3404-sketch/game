@@ -62,7 +62,7 @@ $('#pClose').onclick = closePanel; $('#pBack').onclick = () => P.backFn && P.bac
 P.el.addEventListener('pointerdown', e => { if (e.target === P.el) closePanel(); });
 
 /* ---------- Firebase + katalog (live) ---------- */
-const diGame = p => p.tampilGame !== 'no';   // pilihan "Tampilkan di game?" di admin; belum diisi = tampil
+const diGame = p => p.tampilGame !== 'no' && !(p.early?.aktif && p.badge === 'pre' && !p.poClosed && Date.now() < Date.parse(p.early.sampai));   // pilihan "Tampilkan di game?" di admin (belum diisi = tampil); early pre-order hanya di web toko
 export async function initShop(onUpdate) {
   loadCart();
   try {
